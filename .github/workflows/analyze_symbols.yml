@@ -1,0 +1,28 @@
+name: Analyze Symbols (no database writes)
+
+on:
+  workflow_dispatch:
+    inputs:
+      symbols:
+        description: "SYMBOL:model:name مفصولة بمسافات"
+        default: "1831.SR:standard:مهارة 1180.SR:bank:الأهلي"
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/analyze_symbols.py", ".github/workflows/analyze_symbols.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - env:
+          SYMBOLS: ${{ inputs.symbols || '1831.SR:standard:مهارة 1180.SR:bank:الأهلي' }}
+        run: python tools/analyze_symbols.py $SYMBOLS
