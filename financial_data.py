@@ -584,34 +584,81 @@ def get_stored_rows(stock_id):
     )
 
 
-def reconcile_stock(stock_id, symbol, yahoo_rows, second_values):
+def get_check_history(stock_id):
+    """آخر ما قاله كل مصدر، حتى الرقم الذي لم يُعتمد. None = الجدول غير متاح."""
+
+    try:
+
+        return fetch_all(
+            lambda: (
+                supabase
+                .table("statement_checks")
+                .select(
+                    "item,period_end,period_type,"
+                    "yahoo_value,stockanalysis_value,source,derived"
+                )
+                .eq("stock_id", stock_id)
+            ),
+            order_by=("item", "period_end", "period_type")
+        )
+
+    except Exception as e:
+
+        print(
+            f"::warning::جدول statement_checks غير متاح "
+            f"(هل نُفذ db/statement_checks.sql؟): {e}",
+            flush=True
+        )
+
+        return None
+
+
+def reconcile_stock(symbol, stored, history, yahoo_rows, second_values):
     """
     المخزن سابقًا يكمل ما توقف المصدر عن إرساله اليوم،
     والجديد من نفس المصدر يغلب المخزن دائمًا.
     """
-
-    stored = get_stored_rows(stock_id)
 
     fresh = {
         "yahoo": to_source_values(yahoo_rows),
         "stockanalysis": second_values
     }
 
+    # الرقم المشتق يُعاد اشتقاقه من مكوناته بدل تحميله كأنه رقم منشور
+    was_derived = {
+        (row["source"], row["period_type"], str(row["period_end"]), row["item"])
+        for row in history or []
+        if row.get("derived")
+    }
+
     sources, derived = {}, {}
 
     for name, values in fresh.items():
 
-        merged = to_source_values(
+        merged = {
+            (row["period_type"], str(row["period_end"]), row["item"]):
+                float(row[f"{name}_value"])
+            for row in history or []
+            if row.get(f"{name}_value") is not None
+        }
+
+        merged.update(to_source_values(
             row for row in stored
             if row.get("source") == name
-        )
+        ))
+
+        merged = {
+            key: value for key, value in merged.items()
+            if (name, *key) not in was_derived
+        }
 
         merged.update(values)
 
         sources[name], derived[name] = derive_missing(merged)
 
-        # قيمة مخزنة فقط قد تكون مشتقة في تشغيل سابق، فلا تعد دليلًا
-        derived[name] |= set(merged) - set(values)
+        # بلا سجل لا نعرف إن كان المخزن مشتقًا، فلا يعد دليلًا
+        if history is None:
+            derived[name] |= set(merged) - set(values)
 
     sources["official"] = load_official(symbol)
 
@@ -638,8 +685,29 @@ def build_statement_rows(stock_id, decisions):
     ]
 
 
+def keep_unbacked_values(rows, stored):
+    """
+    بلا سجل مقارنة لا توجد نسخة من الرقم القديم،
+    فلا يُستبدل رقم مخزن برقم من مصدر آخر. الإضافات الجديدة تُحفظ.
+    """
+
+    old_source = {
+        (row["metric"], str(row["period_end"]), row["period_type"]):
+            row.get("source")
+        for row in stored
+    }
+
+    return [
+        row for row in rows
+        if old_source.get(
+            (row["metric"], row["period_end"], row["period_type"]),
+            row["source"]
+        ) == row["source"]
+    ]
+
+
 def save_statement_checks(stock_id, decisions):
-    """سجل المقارنة: قيمة كل مصدر وما اعتمد ولماذا (db/statement_checks.sql)."""
+    """يعيد True عند النجاح. سجل المقارنة: قيمة كل مصدر وما اعتمد ولماذا (db/statement_checks.sql)."""
 
     checked_at = datetime.now(RIYADH_TZ).isoformat()
 
@@ -666,13 +734,16 @@ def save_statement_checks(stock_id, decisions):
                 .execute()
             )
 
+        return True
+
     except Exception as e:
 
         print(
-            f"::warning::تعذر حفظ سجل المقارنة "
-            f"(هل نُفذ db/statement_checks.sql؟): {e}",
+            f"::warning::تعذر حفظ سجل المقارنة: {e}",
             flush=True
         )
+
+        return False
 
 
 def print_reconciliation(symbol, decisions, report):
@@ -801,18 +872,24 @@ def process_stock(stock):
     # لا بيانات جديدة من أي مصدر = فشل، حتى لو كان المخزن موجودًا
     if yahoo_rows or second_values:
 
+        stored = get_stored_rows(stock_id)
+        history = get_check_history(stock_id)
+
         decisions = reconcile_stock(
-            stock_id,
             symbol,
+            stored,
+            history,
             yahoo_rows,
             second_values
         )
 
-        total_records = save_financial_rows(
-            build_statement_rows(stock_id, decisions)
-        )
+        rows = build_statement_rows(stock_id, decisions)
 
-        save_statement_checks(stock_id, decisions)
+        # السجل أولًا: هو النسخة الاحتياطية لكل رقم سيُستبدل
+        if history is None or not save_statement_checks(stock_id, decisions):
+            rows = keep_unbacked_values(rows, stored)
+
+        total_records = save_financial_rows(rows)
 
         report = completeness(
             decisions,

@@ -222,9 +222,55 @@ def test_pipeline_fills_yahoo_gaps_and_survives_second_source_outage(load):
     assert stored("quarterlyTotalRevenue", last) == row
 
 
+def test_replaced_value_is_backed_up_and_choice_is_stable(load):
+    full = company(1e9)
+    periods = quarter_ends()
+    yahoo = {k: dict(v) for k, v in full.items()}
+    yahoo["quarterlyNetIncome"] = {
+        p: v * (1.2 if i % 2 else 1.4)
+        for i, (p, v) in enumerate(full["quarterlyNetIncome"].items())}
+    for metric in yahoo:                       # المصدر الثاني يغطي ربعًا أحدث
+        yahoo[metric].pop(periods[-1], None)
+    db = FakeSupabase([stock(1, "4190.SR")])
+    web = TwoSources({"4190.SR": yahoo}, full)
+    pipeline = load(db, web)("financial_data")
+
+    def income():
+        return {r["period_end"]: (r["value"], r["source"])
+                for r in db.tables["financial_statements"]
+                if r["metric"] == "quarterlyNetIncome"}
+
+    pipeline.run_financial_pipeline()
+    first = income()
+    assert {source for _, source in first.values()} == {"stockanalysis"}
+
+    web.companies["4190.SR"] = {                # Yahoo توقف عن إرسال البند
+        k: v for k, v in yahoo.items() if k != "quarterlyNetIncome"}
+    pipeline.run_financial_pipeline()
+    assert income() == first
+    backup = {r["period_end"]: r["yahoo_value"] for r in db.tables["statement_checks"]
+              if r["item"] == "NetIncome"}
+    assert backup[periods[0]] == yahoo["quarterlyNetIncome"][periods[0]]
+
+
+def test_without_backup_table_stored_values_are_not_replaced(load):
+    full, periods = company(1e9), quarter_ends()
+    db = FakeSupabase([stock(1, "4190.SR")])
+    db.tables["financial_statements"] = [
+        {"stock_id": 1, "metric": "quarterlyNetIncome", "period_end": p,
+         "period_type": "3M", "value": 1e6 * (i + 1), "source": "yahoo"}
+        for i, p in enumerate(periods[:-1])]
+    db.denied |= {("select", "statement_checks"), ("upsert", "statement_checks")}
+    load(db, TwoSources({"4190.SR": {}}, full))("financial_data").run_financial_pipeline()
+    got = {r["period_end"]: r["value"] for r in db.tables["financial_statements"]
+           if r["metric"] == "quarterlyNetIncome"}
+    assert [got[p] for p in periods[:-1]] == [1e6 * (i + 1) for i in range(len(periods) - 1)]
+    assert got[periods[-1]] == pytest.approx(full["quarterlyNetIncome"][periods[-1]])
+
+
 def test_missing_checks_table_does_not_stop_the_import(load, capsys):
     db = FakeSupabase([stock(1, "1831.SR")])
-    db.denied.add(("upsert", "statement_checks"))
+    db.denied |= {("select", "statement_checks"), ("upsert", "statement_checks")}
     load(db, FakeYahoo({"1831.SR": company(1e9)}))("financial_data").run_financial_pipeline()
     assert db.tables["financial_statements"]
     assert "::warning::" in capsys.readouterr().out
