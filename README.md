@@ -31,9 +31,14 @@ python -m pytest -q tests
 ## الإعداد
 
 - أسرار GitHub: `SUPABASE_URL` و`SUPABASE_SECRET_KEY`.
-- نفّذ `db/grants.sql` و`db/statement_checks.sql` و`db/add_snb.sql` مرة واحدة في Supabase.
+- نفّذ `db/grants.sql` و`db/statement_checks.sql` مرة واحدة في Supabase.
 - الجداول: `stocks`، `financial_statements`، `financial_metrics`،
   `price_history`، `company_news`.
+
+## نطاق الشركات
+
+مرحلة التجربة: شركة واحدة تمثل كل قطاع، ولا تضاف شركة ثانية من نفس القطاع.
+قطاع الصناديق العقارية (REIT) متوقف حاليًا في `main.yml`.
 
 ## كيف يُعتمد الرقم
 
