@@ -17,7 +17,7 @@ def page(rows, header=("Period Ending", "Sep '26 Sep 30, 2026", "Jun '26 Jun 30,
 
 
 def series(item, values, period_type="3M"):
-    return {(period_type, p, item): v for p, v in zip(Q, values)}
+    return {(period_type, p, item): v * 1e6 for p, v in zip(Q, values)}
 
 
 def decide(yahoo, second=None, official=None):
@@ -31,25 +31,31 @@ def decide(yahoo, second=None, official=None):
 # ---------------------------------------------------------------- القراءة
 
 def test_page_units_definitions_and_labels():
-    values = src.parse_statement(page([
+    income = src.parse_statement(page([
         ["Revenue", "949.87", "930.15"], ["Revenue Growth (YoY)", "20.28%", "23.14%"],
         ["Net Income", "45.39", "(5.5)"], ["Net Income to Common", "1", "2"],
-        ["EPS (Diluted)", "0.08", "-"],
+        ["EPS (Diluted)", "0.08", "-"]]), "3M", "income_statement")
+    balance = src.parse_statement(page([
         ["Shareholders' Equity", "1,000", "900"], ["Minority Interest", "40", "-"],
-    ]), "3M")
-    at = lambda item, p="2026-09-30": values.get(("3M", p, item))
-    assert at("TotalRevenue") == pytest.approx(949.87e6)
-    assert at("NetIncome") == pytest.approx(45.39e6)
-    assert at("NetIncome", "2026-06-30") == pytest.approx(-5.5e6)
-    assert at("DilutedEPS") == 0.08
-    assert at("StockholdersEquity") == pytest.approx(960e6)
-    assert at("StockholdersEquity", "2026-06-30") == pytest.approx(900e6)
+    ]), "3M", "balance_sheet")
+    cash = src.parse_statement(page([
+        ["Net Income", "67.5", "1"], ["Capital Expenditures", "-79.3", "-5"],
+        ["Sale (Purchase) of Intangibles", "-74.4", "-"]]), "3M", "cash_flow")
+    now, before = "2026-09-30", "2026-06-30"
+    assert income[("3M", now, "TotalRevenue")] == pytest.approx(949.87e6)
+    assert income[("3M", now, "NetIncome")] == pytest.approx(45.39e6)
+    assert income[("3M", before, "NetIncome")] == pytest.approx(-5.5e6)
+    assert income[("3M", now, "DilutedEPS")] == 0.08
+    assert balance[("3M", now, "StockholdersEquity")] == pytest.approx(960e6)
+    assert balance[("3M", before, "StockholdersEquity")] == pytest.approx(900e6)
+    assert cash == {("3M", now, "CapitalExpenditure"): pytest.approx(-153.7e6),
+                    ("3M", before, "CapitalExpenditure"): pytest.approx(-5e6)}
 
 
 def test_ttm_column_is_not_a_fiscal_year():
     values = src.parse_statement(page(
         [["Revenue", "4000", "3112"]], top=("Fiscal Year", "TTM", "FY 2025"),
-        header=("Period Ending", "Sep '26 Sep 30, 2026", "Dec '25 Dec 31, 2025")), "12M")
+        header=("Period Ending", "Sep '26 Sep 30, 2026", "Dec '25 Dec 31, 2025")), "12M", "income_statement")
     assert values == {("12M", "2025-12-31", "TotalRevenue"): 3112e6}
 
 
@@ -61,7 +67,7 @@ def test_period_formats(text):
 
 def test_unknown_unit_is_rejected():
     with pytest.raises(ValueError):
-        src.parse_statement(page([["Revenue", "1", "2"]], unit="Financials"), "3M")
+        src.parse_statement(page([["Revenue", "1", "2"]], unit="Financials"), "3M", "income_statement")
 
 
 def test_official_rows_need_a_link(tmp_path):
@@ -92,26 +98,26 @@ def test_second_source_fills_missing_quarter():
 def test_conflict_goes_to_the_consistent_source():
     good = {**series("OperatingCashFlow", [100]), **series("CapitalExpenditure", [-20]),
             **series("FreeCashFlow", [80])}
-    bad = {**good, ("3M", Q[0], "OperatingCashFlow"): 200}
+    bad = {**good, ("3M", Q[0], "OperatingCashFlow"): 200e6}
     got = decide(bad, good)[(Q[0], "OperatingCashFlow")]
-    assert (got["value"], got["status"]) == (100, "arbitrated")
+    assert (got["value"], got["status"]) == (100e6, "arbitrated")
     assert decide(good, bad)[(Q[0], "OperatingCashFlow")]["source"] == "yahoo"
 
 
 def test_quarters_must_add_up_to_the_agreed_year():
     quarters = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31"]
-    good = {("3M", q, "NetIncome"): 10.0 for q in quarters}
-    good[("12M", "2025-12-31", "NetIncome")] = 40.0
-    bad = {**good, ("3M", "2025-06-30", "NetIncome"): 20.0}
+    good = {("3M", q, "NetIncome"): 10e6 for q in quarters}
+    good[("12M", "2025-12-31", "NetIncome")] = 40e6
+    bad = {**good, ("3M", "2025-06-30", "NetIncome"): 20e6}
     got = decide(bad, good)[("2025-06-30", "NetIncome")]
-    assert (got["value"], got["source"]) == (10.0, "stockanalysis")
+    assert (got["value"], got["source"]) == (10e6, "stockanalysis")
 
 
 def test_undecidable_conflict_is_flagged_and_official_wins():
     # ربح مهارة للربع الثالث 2025: Yahoo لا يطابق إفصاح الشركة
-    yahoo, second = series("NetIncome", [44.46e6]), series("NetIncome", [50e6])
+    yahoo, second = series("NetIncome", [44.46]), series("NetIncome", [50])
     assert decide(yahoo, second)[(Q[0], "NetIncome")]["status"] == "unresolved"
-    got = decide(yahoo, second, series("NetIncome", [61.4e6]))[(Q[0], "NetIncome")]
+    got = decide(yahoo, second, series("NetIncome", [61.4]))[(Q[0], "NetIncome")]
     assert (got["value"], got["source"]) == (61.4e6, "official")
 
 
@@ -125,7 +131,24 @@ def test_different_definitions_never_mix_in_one_series():
     out = decide(series("TotalRevenue", [100, 110, 120, 130]),
                  series("TotalRevenue", [90, 99, 108, 117, 126]))
     values = [out[(p, "TotalRevenue")]["value"] for p in Q]
-    assert values == [90, 99, 108, 117, 126]
+    assert values == [v * 1e6 for v in (90, 99, 108, 117, 126)]
+
+
+def test_erratic_series_uses_one_source_and_is_flagged():
+    out = decide(series("NetIncome", [10, 20, 30, 40]),
+                 series("NetIncome", [12, 15, 45, 41, 50]))
+    got = [out[(p, "NetIncome")] for p in Q]
+    assert {d["source"] for d in got} == {"stockanalysis"}
+    assert {d["status"] for d in got} == {"series_conflict"}
+
+
+def test_positive_capex_is_rejected_and_fcf_follows_the_choice():
+    # STC الربع الرابع 2025: المصدر الثاني أعطى إنفاقًا رأسماليًا موجبًا
+    ocf = series("OperatingCashFlow", [6990.4])
+    out = decide({**ocf, **series("CapitalExpenditure", [-5796.9])},
+                 {**ocf, **series("CapitalExpenditure", [4509])})
+    assert out[(Q[0], "CapitalExpenditure")]["value"] == -5796.9e6
+    assert out[(Q[0], "FreeCashFlow")]["value"] == pytest.approx(1193.5e6)
 
 
 def test_expected_quarter_respects_filing_deadlines():
@@ -147,7 +170,7 @@ class TwoSources(FakeYahoo):
     def get(self, url, **kwargs):
         if "stockanalysis" not in url:
             return super().get(url, **kwargs)
-        if self.second_down or "quarterly" not in url:
+        if self.second_down or "p=quarterly" not in url or "income" not in url:
             return HttpResponse({}, 503)
         names = {"TotalRevenue": "Revenue", "NetIncome": "Net Income"}
         periods = sorted(self.full["quarterlyTotalRevenue"])

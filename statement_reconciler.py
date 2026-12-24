@@ -16,6 +16,9 @@ FLOW_ITEMS = {
     "InvestingCashFlow", "FinancingCashFlow", "CapitalExpenditure", "FreeCashFlow",
 }
 
+# حالات تحتاج مراجعة بشرية أو إفصاحًا رسميًا
+REVIEW = ("unresolved", "series_conflict")
+
 # item = مجموع (معامل × بند)
 IDENTITIES = [
     {"TotalRevenue": 1, "CostOfRevenue": -1, "GrossProfit": -1},
@@ -36,7 +39,9 @@ CORE_ITEMS = {
 
 
 def close(a, b, tolerance=TOLERANCE):
-    return abs(a - b) <= tolerance * max(abs(a), abs(b)) + 1e-9
+    # دقة العرض في المصدر الثاني: 0.01 مليون للمبالغ، و0.01 ريال لربحية السهم
+    rounding = 1e4 if max(abs(a), abs(b)) > 1e4 else 0.0101
+    return abs(a - b) <= tolerance * max(abs(a), abs(b)) + rounding
 
 
 def derive_missing(values):
@@ -110,8 +115,10 @@ def reconcile(sources, derived=None):
         if key[0] == "12M":
             annual_agreed[key[2]][key[1]] = value
 
-    # سلسلة يختلف فيها المصدران في أغلب الفترات بنسبة ثابتة = تعريف مختلف
-    # للبند. خلط المصدرين داخلها يصنع نموًا وهميًا، فتؤخذ كلها من مصدر واحد.
+    # سلسلة يختلف فيها المصدران في أغلب الفترات تؤخذ كلها من مصدر واحد،
+    # لأن خلط المصدرين داخلها يصنع نموًا وهميًا:
+    #   نسبة ثابتة     -> "definition"      تعريف مختلف للبند
+    #   نسبة متقلبة    -> "series_conflict" خلاف حقيقي يحتاج مراجعة
     series = defaultdict(set)
     for period_type, period_end, item in set(yahoo) | set(second):
         series[(period_type, item)].add(period_end)
@@ -120,17 +127,27 @@ def reconcile(sources, derived=None):
     for (period_type, item), periods in series.items():
         pairs = [(yahoo[k], second[k]) for p in periods
                  if (k := (period_type, p, item)) in yahoo and k in second]
-        ratios = [a / b for a, b in pairs if b and a / b > 0]
-        if len(pairs) < 3 or len(ratios) * 2 <= len(pairs):
+        different = [(a, b) for a, b in pairs if not close(a, b)]
+        if len(pairs) < 3 or len(different) * 2 <= len(pairs):
             continue
-        different = [r for r in ratios if abs(r - 1) > TOLERANCE]
-        middle = median(ratios)
-        same_bias = [r for r in different if abs(r - middle) <= 0.05 * middle]
-        if len(same_bias) * 3 >= len(pairs) * 2:
-            def rank(name):
-                own = [p for p in periods if (period_type, p, item) in sources[name]]
-                return max(own), len(own), name == "yahoo"
-            primary[(period_type, item)] = max(("yahoo", "stockanalysis"), key=rank)
+
+        ratios = [a / b for a, b in different if b and a / b > 0]
+        middle = median(ratios) if ratios else 0
+        steady = [r for r in ratios if abs(r - middle) <= 0.05 * middle]
+        status = ("definition" if len(steady) * 3 >= len(pairs) * 2
+                  else "series_conflict")
+
+        def rank(name):
+            own = [p for p in periods if (period_type, p, item) in sources[name]]
+            passed = failed = 0
+            for period_end in own:
+                good, total = consistency_votes(
+                    (period_type, period_end, item), sources[name],
+                    derived.get(name, set()), annual_agreed)
+                passed, failed = passed + good, failed + total - good
+            return -failed, max(own), len(own), name == "yahoo"
+
+        primary[(period_type, item)] = (max(("yahoo", "stockanalysis"), key=rank), status)
 
     decisions = []
     for key in sorted(set(yahoo) | set(second) | set(official)):
@@ -141,8 +158,10 @@ def reconcile(sources, derived=None):
         if key in official:
             value, source, status = official[key], "official", "official"
         elif chosen:
-            value, source = sources[chosen].get(key), chosen
-            status = "definition" if value is not None else "definition_gap"
+            source, status = chosen
+            value = sources[source].get(key)
+            if value is None:
+                status = "gap"
         elif a is None or b is None:
             source = "yahoo" if b is None else "stockanalysis"
             value, status = (a if b is None else b), "single"
@@ -159,6 +178,26 @@ def reconcile(sources, derived=None):
             "official_value": official.get(key),
             "derived": key in derived.get(source, ()),
         })
+    return align_free_cash_flow(decisions)
+
+
+def align_free_cash_flow(decisions):
+    """التدفق الحر = التشغيلي + الرأسمالي المعتمدان، حتى لو جاء كل منهما من مصدر."""
+    index = {(d["period_type"], d["period_end"], d["item"]): d for d in decisions}
+    for (period_type, period_end, item), decision in index.items():
+        if item != "FreeCashFlow" or decision["source"] == "official":
+            continue
+        parts = [index.get((period_type, period_end, name))
+                 for name in ("OperatingCashFlow", "CapitalExpenditure")]
+        if any(part is None or part["value"] is None for part in parts):
+            continue
+        total = sum(part["value"] for part in parts)
+        weakest = next((p for p in parts if p["status"] in REVIEW), parts[1])
+        if decision["value"] is None or not close(decision["value"], total):
+            decision.update(value=total, source=parts[1]["source"], derived=True,
+                            status=weakest["status"])
+        elif decision["status"] in REVIEW:
+            decision["status"] = weakest["status"]
     return decisions
 
 
@@ -167,6 +206,10 @@ def arbitrate(key, yahoo, second, derived, annual_agreed):
     for name, values in (("yahoo", yahoo), ("stockanalysis", second)):
         passed, total = consistency_votes(
             key, values, derived.get(name, set()), annual_agreed)
+        # إنفاق رأسمالي موجب = خطأ طرح تراكمي في المصدر
+        if key[2] == "CapitalExpenditure":
+            total += 1
+            passed += values[key] <= 0
         scores[name] = (passed, total)
 
     # الحسم يتطلب دليلًا مع أحدهما ودليلًا ضد الآخر
@@ -206,5 +249,5 @@ def completeness(decisions, model, today):
         "late": latest is None or latest < expected,
         "missing": [i for i in core if (latest, i) not in available],
         "unresolved": [f"{d['item']}@{d['period_end']}" for d in decisions
-                       if d["status"] == "unresolved"],
+                       if d["status"] in REVIEW and d["item"] in core],
     }

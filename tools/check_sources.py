@@ -19,20 +19,13 @@ import statement_sources as src  # noqa: E402
 from fakes import FakeSupabase, stock  # noqa: E402
 
 
-def show_unknown_labels(symbol):
-    """أسماء بنود في الصفحات لا يقرؤها LABELS، لاكتشاف تغير الموقع."""
-    known = {name for names in src.LABELS.values() for name in names}
-    for page in src.PAGES:
-        try:
-            parser = src.TableParser()
-            parser.feed(src.fetch_page(symbol, page, "3M"))
-        except Exception as error:
-            print(f"@@LABELS {symbol} {page} {error!r}")
-            continue
-        for table in parser.tables:
-            print(f"@@HEAD {symbol} {page} {[row[:4] for row in table[:3]]}")
-            labels = [src.normalize(row[0]) for row in table if row]
-            print(f"@@LABELS {symbol} {page} {[x for x in labels if x not in known]}")
+def show_unknown_labels(symbol, page):
+    """بنود الصفحة التي لا نقرؤها، لاكتشاف تغير الموقع."""
+    known = {name for names in src.PAGE_LABELS[page].values() for name in names}
+    parser = src.TableParser()
+    parser.feed(src.fetch_page(symbol, page, "3M"))
+    labels = [src.normalize(row[0]) for table in parser.tables for row in table if row]
+    print(f"@@LABELS {symbol} {page} {[x for x in labels if x not in known]}")
 
 
 def main(arguments):
@@ -41,7 +34,7 @@ def main(arguments):
     supabase.create_client = lambda *_: db
 
     for item in {s["analysis_model"]: s for s in stocks}.values():
-        show_unknown_labels(item["symbol"])
+        show_unknown_labels(item["symbol"], "income_statement")
 
     import financial_data
     financial_data.run_financial_pipeline()
@@ -55,14 +48,10 @@ def main(arguments):
         for key, counts in sorted(by_item.items()):
             print(f"@@ITEM {item['symbol']} {key[0]} {key[1]} {dict(counts)}")
         for row in rows:
-            if row["yahoo_value"] is not None and row["stockanalysis_value"] is not None \
-                    and row["status"] != "confirmed" or (
-                    row["period_type"] == "3M"
-                    and row["item"] in ("TotalRevenue", "NetIncome")):
-                print(f"@@VALUE {item['symbol']} {row['period_type']} {row['item']} "
-                      f"{row['period_end']} yahoo={row['yahoo_value']} "
-                      f"second={row['stockanalysis_value']} "
-                      f"-> {row['value']} {row['status']}")
+            print(f"@@VALUE {item['symbol']} {row['period_type']} {row['item']} "
+                  f"{row['period_end']} yahoo={row['yahoo_value']} "
+                  f"second={row['stockanalysis_value']} "
+                  f"-> {row['value']} {row['source']} {row['status']}")
 
 
 if __name__ == "__main__":

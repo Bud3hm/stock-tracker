@@ -27,40 +27,49 @@ HEADERS = {
 }
 
 PAGES = {
-    "income_statement": "financials/",
+    "income_statement": "financials/income-statement/",
     "balance_sheet": "financials/balance-sheet/",
     "cash_flow": "financials/cash-flow-statement/",
 }
 
 # الترتيب داخل كل بند = الأولوية: أول اسم موجود في الصفحة هو المستخدم.
-LABELS = {
-    "TotalRevenue": ["revenue", "total revenue"],
-    "CostOfRevenue": ["cost of revenue"],
-    "GrossProfit": ["gross profit"],
-    "OperatingIncome": ["operating income"],
-    "PretaxIncome": ["pretax income", "ebt including unusual items"],
-    "TaxProvision": ["income tax expense", "income tax", "provision for income taxes"],
-    "NetIncome": ["net income", "net income to common"],
-    "BasicEPS": ["eps (basic)"],
-    "DilutedEPS": ["eps (diluted)"],
-    "TotalAssets": ["total assets"],
-    "CurrentAssets": ["total current assets"],
-    "CashCashEquivalentsAndShortTermInvestments": [
-        "cash & short-term investments", "cash & cash equivalents"],
-    "AccountsReceivable": ["accounts receivable", "receivables"],
-    "Inventory": ["inventory"],
-    "TotalLiabilities": ["total liabilities"],
-    "CurrentLiabilities": ["total current liabilities"],
-    "TotalDebt": ["total debt"],
-    "LongTermDebt": ["long-term debt"],
-    "RetainedEarnings": ["retained earnings"],
-    "TotalEquity": ["shareholders' equity", "total equity"],
-    "MinorityInterest": ["minority interest"],
-    "OperatingCashFlow": ["operating cash flow"],
-    "InvestingCashFlow": ["investing cash flow"],
-    "FinancingCashFlow": ["financing cash flow"],
-    "CapitalExpenditure": ["capital expenditures"],
-    "FreeCashFlow": ["free cash flow"],
+PAGE_LABELS = {
+    "income_statement": {
+        "TotalRevenue": ["revenue", "total revenue"],
+        "CostOfRevenue": ["cost of revenue"],
+        "GrossProfit": ["gross profit"],
+        "OperatingIncome": ["operating income"],
+        "PretaxIncome": ["pretax income", "ebt including unusual items"],
+        "TaxProvision": ["income tax expense", "income tax", "provision for income taxes"],
+        "NetIncome": ["net income", "net income to common"],
+        "BasicEPS": ["eps (basic)"],
+        "DilutedEPS": ["eps (diluted)"],
+    },
+    "balance_sheet": {
+        "TotalAssets": ["total assets"],
+        "CurrentAssets": ["total current assets"],
+        "CashCashEquivalentsAndShortTermInvestments": [
+            "cash & short-term investments", "cash & cash equivalents",
+            "cash & equivalents"],
+        "AccountsReceivable": ["accounts receivable", "receivables"],
+        "Inventory": ["inventory"],
+        "TotalLiabilities": ["total liabilities"],
+        "CurrentLiabilities": ["total current liabilities"],
+        "TotalDebt": ["total debt"],
+        "LongTermDebt": ["long-term debt"],
+        "RetainedEarnings": ["retained earnings"],
+        "TotalEquity": ["shareholders' equity", "total equity"],
+        "MinorityInterest": ["minority interest"],
+    },
+    # صافي الربح يتكرر في هذه الصفحة بتعريف مختلف، فلا يُقرأ منها
+    "cash_flow": {
+        "OperatingCashFlow": ["operating cash flow"],
+        "InvestingCashFlow": ["investing cash flow"],
+        "FinancingCashFlow": ["financing cash flow"],
+        "TangibleCapex": ["capital expenditures"],
+        "Intangibles": ["sale (purchase) of intangibles",
+                        "purchase / sale of intangible assets"],
+    },
 }
 
 PER_SHARE = {"BasicEPS", "DilutedEPS"}
@@ -122,7 +131,7 @@ def parse_period(text):
     return f"{year}-{month:02d}-{monthrange(year, month)[1]:02d}"
 
 
-def parse_statement(html, period_type):
+def parse_statement(html, period_type, page):
     """صفحة واحدة -> {(period_type, period_end, item): value}."""
     unit = re.search(r"\b(billions|millions|thousands)\s+(?:of\s+)?sar\b", normalize(html))
     if not unit:
@@ -154,7 +163,7 @@ def parse_statement(html, period_type):
         for row in rows:
             by_label.setdefault(normalize(row[0]), row)
 
-        for item, labels in LABELS.items():
+        for item, labels in PAGE_LABELS[page].items():
             row = next((by_label[name] for name in labels if name in by_label), None)
             if row is None:
                 continue
@@ -168,17 +177,23 @@ def parse_statement(html, period_type):
 
 
 def to_yahoo_definitions(values):
-    """حقوق المساهمين والمطلوبات بتعريف Yahoo (حقوق الأقلية ليست ضمن أي منهما)."""
+    """
+    توحيد التعريف مع Yahoo:
+    - حقوق المساهمين والمطلوبات بلا حقوق الأقلية.
+    - الإنفاق الرأسمالي يشمل شراء الأصول غير الملموسة.
+    """
     output = {}
     for (period_type, period_end, item), value in values.items():
+        extra = lambda name: values.get((period_type, period_end, name), 0.0)
         if item == "TotalEquity":
-            minority = values.get((period_type, period_end, "MinorityInterest"), 0.0)
-            output[(period_type, period_end, "StockholdersEquity")] = value - minority
+            item, value = "StockholdersEquity", value - extra("MinorityInterest")
         elif item == "TotalLiabilities":
-            output[(period_type, period_end,
-                    "TotalLiabilitiesNetMinorityInterest")] = value
-        elif item != "MinorityInterest":
-            output[(period_type, period_end, item)] = value
+            item = "TotalLiabilitiesNetMinorityInterest"
+        elif item == "TangibleCapex":
+            item, value = "CapitalExpenditure", value + extra("Intangibles")
+        elif item in ("MinorityInterest", "Intangibles"):
+            continue
+        output[(period_type, period_end, item)] = value
     return output
 
 
@@ -198,7 +213,7 @@ def fetch_stockanalysis(symbol):
         for page in PAGES:
             try:
                 parsed = parse_statement(
-                    fetch_page(symbol, page, period_type), period_type)
+                    fetch_page(symbol, page, period_type), period_type, page)
                 if not parsed:
                     raise ValueError("لم يُقرأ أي بند من الصفحة")
                 values.update(parsed)
