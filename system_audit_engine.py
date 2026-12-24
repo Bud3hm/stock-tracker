@@ -1,8 +1,11 @@
 import os
+import sys
 from collections import Counter
 from datetime import datetime, timezone
 
 from supabase import create_client
+
+from common import fetch_all
 
 
 # ============================================================
@@ -272,7 +275,7 @@ RANGE_RULES = {
     "turning_engine_comparability_score":
         (0, 100),
 
-    "turning_engine_breadth_score":
+    "turning_engine_comparability_breadth_score":
         (0, 100),
 
     "data_quality_score":
@@ -431,28 +434,27 @@ def get_financial_statements(
     stock_id
 ):
 
-    response = (
-        supabase
-        .table(
-            "financial_statements"
-        )
-        .select(
-            "metric,"
-            "period_end,"
-            "period_type,"
-            "value,"
-            "source"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_statements")
+            .select(
+                "metric,"
+                "period_end,"
+                "period_type,"
+                "value,"
+                "source"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "period_type", "metric")
     )
 
     return (
-        response.data
-        or []
+        response
     )
 
 
@@ -460,27 +462,26 @@ def get_financial_metrics(
     stock_id
 ):
 
-    response = (
-        supabase
-        .table(
-            "financial_metrics"
-        )
-        .select(
-            "period_end,"
-            "metric_name,"
-            "metric_value,"
-            "calculated_at"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "period_end,"
+                "metric_name,"
+                "metric_value,"
+                "calculated_at"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
     return (
-        response.data
-        or []
+        response
     )
 
 
@@ -1467,7 +1468,7 @@ def audit_turning_logic(
 
     breadth = safe_number(
         latest.get(
-            "turning_engine_breadth_score"
+            "turning_engine_comparability_breadth_score"
         )
     )
 
@@ -2170,6 +2171,45 @@ def audit_decision_logic(
             )
         )
 
+    if (
+        decision is not None
+        and decision >= 70
+        and state in ("DETERIORATING", "WEAK")
+    ):
+
+        findings.append(
+            audit_message(
+                "WARN",
+                "DECISION_TURNING_STATE_CONFLICT",
+                (
+                    f"Decision={fmt(decision)} مرتفع "
+                    f"بينما Turning State={state}"
+                )
+            )
+        )
+
+    equity_ratio = safe_number(
+        latest.get("q_debt_to_equity")
+    )
+
+    if (
+        decision is not None
+        and decision >= 60
+        and equity_ratio is not None
+        and equity_ratio < 0
+    ):
+
+        findings.append(
+            audit_message(
+                "FAIL",
+                "DECISION_NEGATIVE_EQUITY",
+                (
+                    f"Decision={fmt(decision)} "
+                    "لشركة حقوق ملكيتها سالبة"
+                )
+            )
+        )
+
     return findings
 
 
@@ -2570,7 +2610,7 @@ def audit_stock(stock):
         "turning_breadth":
             safe_number(
                 latest_values.get(
-                    "turning_engine_breadth_score"
+                    "turning_engine_comparability_breadth_score"
                 )
             ),
 
@@ -3411,6 +3451,29 @@ def run_system_audit():
         results,
         system_findings
     )
+
+    failed = [
+        str(result.get("symbol"))
+        for result in results
+        if (result.get("fail_count") or 0) > 0
+    ]
+
+    system_failed = [
+        finding["code"]
+        for finding in system_findings
+        if finding["severity"] == "FAIL"
+    ]
+
+    # التدقيق آخر خطوة: نتيجة REVIEW_REQUIRED تجعل الـ workflow أحمر
+    if not results or failed or system_failed:
+
+        print(
+            "::error::system_audit: REVIEW_REQUIRED "
+            f"{', '.join(failed + system_failed)}",
+            flush=True
+        )
+
+        sys.exit(1)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,11 @@ import os
 from collections import defaultdict
 from supabase import create_client
 
+from common import (
+    consecutive_tail,
+    fetch_all
+)
+
 
 # ============================================================
 # إعداد Supabase
@@ -155,20 +160,22 @@ def robust_growth(
 
 def get_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "stock_id,"
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq("stock_id", stock_id)
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "stock_id,"
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq("stock_id", stock_id)
+        ),
+        order_by=("period_end", "metric_name")
     )
 
-    return response.data
+    return response
 
 
 # ============================================================
@@ -1046,6 +1053,14 @@ def run_backtest(stock_id):
             future_date = quarter_dates[
                 future_index
             ]
+
+            # فجوة في الأرباع: Q+n لم يعد n أرباع فعلية
+            if len(
+                consecutive_tail(
+                    quarter_dates[index:future_index + 1]
+                )
+            ) != forward + 1:
+                continue
 
             future = periods[
                 future_date

@@ -1,0 +1,35 @@
+name: Check Sources (no database writes)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/check_sources.py", "statement_*.py", ".github/workflows/check_sources.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        symbols:
+          - >-
+            1150.SR:bank 1211.SR:standard 1320.SR:standard 1810.SR:standard
+            1111.SR:standard 1831.SR:standard 2082.SR:standard
+          - >-
+            8010.SR:insurance 2222.SR:standard 2282.SR:standard 2283.SR:standard
+            4002.SR:standard 4011.SR:standard 4015.SR:standard
+          - >-
+            4030.SR:standard 4163.SR:standard 4190.SR:standard 4210.SR:standard
+            4250.SR:standard 7010.SR:standard 7203.SR:standard
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q -r requirements.txt
+      - run: python tools/check_sources.py ${{ matrix.symbols }}

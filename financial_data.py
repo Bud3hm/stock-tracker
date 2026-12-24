@@ -1,9 +1,14 @@
 import os
 import time
 import requests
+from collections import Counter
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from supabase import create_client
+
+from common import fetch_all, finish_run
+from statement_reconciler import completeness, derive_missing, reconcile
+from statement_sources import fetch_stockanalysis, load_official
 
 
 # ============================================================
@@ -176,6 +181,10 @@ def yahoo_request(endpoint, retries=3):
 
             if response.status_code == 429:
 
+                last_error = RuntimeError(
+                    "Yahoo Rate Limit (HTTP 429)"
+                )
+
                 wait_seconds = attempt * 5
 
                 print(
@@ -311,7 +320,7 @@ def update_stock_status(
             .table("stocks")
             .update({
                 "data_status": status,
-                "updated_at": datetime.now().isoformat()
+                "updated_at": datetime.now(RIYADH_TZ).isoformat()
             })
             .eq("id", stock_id)
             .execute()
@@ -366,10 +375,12 @@ def extract_timeseries_rows(
         if yahoo_symbol != requested_symbol:
 
             print(
-                f"🟠 تنبيه: Yahoo أعاد الرمز "
+                f"🔴 تجاهل بيانات رمز مختلف: "
                 f"{yahoo_symbol} بدل {requested_symbol}",
                 flush=True
             )
+
+            continue
 
         for metric, values in item.items():
 
@@ -521,18 +532,257 @@ def fetch_financial_group(
         requested_symbol=symbol
     )
 
-    saved = save_financial_rows(
-        rows
-    )
-
     print(
-        f"💾 {symbol} | "
+        f"📥 {symbol} | "
         f"{group['name']} | "
-        f"تمت معالجة {saved} سجل",
+        f"Yahoo أعاد {len(rows)} سجل",
         flush=True
     )
 
-    return saved
+    return rows
+
+
+# ============================================================
+# مقارنة المصادر واعتماد الرقم الأدق
+# ============================================================
+
+PERIOD_PREFIX = {"12M": "annual", "3M": "quarterly"}
+
+
+def to_source_values(rows):
+    """صفوف financial_statements -> {(period_type, period_end, item): value}."""
+
+    values = {}
+
+    for row in rows:
+
+        prefix = PERIOD_PREFIX.get(row["period_type"])
+
+        if prefix and row["metric"].startswith(prefix):
+
+            key = (
+                row["period_type"],
+                str(row["period_end"]),
+                row["metric"][len(prefix):]
+            )
+
+            values[key] = float(row["value"])
+
+    return values
+
+
+def get_stored_rows(stock_id):
+
+    return fetch_all(
+        lambda: (
+            supabase
+            .table("financial_statements")
+            .select("metric,period_end,period_type,value,source")
+            .eq("stock_id", stock_id)
+        ),
+        order_by=("metric", "period_end", "period_type")
+    )
+
+
+def get_check_history(stock_id):
+    """آخر ما قاله كل مصدر، حتى الرقم الذي لم يُعتمد. None = الجدول غير متاح."""
+
+    try:
+
+        return fetch_all(
+            lambda: (
+                supabase
+                .table("statement_checks")
+                .select(
+                    "item,period_end,period_type,"
+                    "yahoo_value,stockanalysis_value,source,derived"
+                )
+                .eq("stock_id", stock_id)
+            ),
+            order_by=("item", "period_end", "period_type")
+        )
+
+    except Exception as e:
+
+        print(
+            f"::warning::جدول statement_checks غير متاح "
+            f"(هل نُفذ db/statement_checks.sql؟): {e}",
+            flush=True
+        )
+
+        return None
+
+
+def reconcile_stock(symbol, stored, history, yahoo_rows, second_values):
+    """
+    المخزن سابقًا يكمل ما توقف المصدر عن إرساله اليوم،
+    والجديد من نفس المصدر يغلب المخزن دائمًا.
+    """
+
+    fresh = {
+        "yahoo": to_source_values(yahoo_rows),
+        "stockanalysis": second_values
+    }
+
+    # الرقم المشتق يُعاد اشتقاقه من مكوناته بدل تحميله كأنه رقم منشور
+    was_derived = {
+        (row["source"], row["period_type"], str(row["period_end"]), row["item"])
+        for row in history or []
+        if row.get("derived")
+    }
+
+    sources, derived = {}, {}
+
+    for name, values in fresh.items():
+
+        merged = {
+            (row["period_type"], str(row["period_end"]), row["item"]):
+                float(row[f"{name}_value"])
+            for row in history or []
+            if row.get(f"{name}_value") is not None
+        }
+
+        merged.update(to_source_values(
+            row for row in stored
+            if row.get("source") == name
+        ))
+
+        merged = {
+            key: value for key, value in merged.items()
+            if (name, *key) not in was_derived
+        }
+
+        merged.update(values)
+
+        sources[name], derived[name] = derive_missing(merged)
+
+        # بلا سجل لا نعرف إن كان المخزن مشتقًا، فلا يعد دليلًا
+        if history is None:
+            derived[name] |= set(merged) - set(values)
+
+    sources["official"] = load_official(symbol)
+
+    return reconcile(sources, derived)
+
+
+def build_statement_rows(stock_id, decisions):
+
+    return [
+        {
+            "stock_id": stock_id,
+            "metric": (
+                PERIOD_PREFIX[decision["period_type"]]
+                + decision["item"]
+            ),
+            "period_end": decision["period_end"],
+            "period_type": decision["period_type"],
+            "value": decision["value"],
+            "currency": "SAR",
+            "source": decision["source"]
+        }
+        for decision in decisions
+        if decision["value"] is not None
+    ]
+
+
+def keep_unbacked_values(rows, stored):
+    """
+    بلا سجل مقارنة لا توجد نسخة من الرقم القديم،
+    فلا يُستبدل رقم مخزن برقم من مصدر آخر. الإضافات الجديدة تُحفظ.
+    """
+
+    old_source = {
+        (row["metric"], str(row["period_end"]), row["period_type"]):
+            row.get("source")
+        for row in stored
+    }
+
+    return [
+        row for row in rows
+        if old_source.get(
+            (row["metric"], row["period_end"], row["period_type"]),
+            row["source"]
+        ) == row["source"]
+    ]
+
+
+def save_statement_checks(stock_id, decisions):
+    """يعيد True عند النجاح. سجل المقارنة: قيمة كل مصدر وما اعتمد ولماذا (db/statement_checks.sql)."""
+
+    checked_at = datetime.now(RIYADH_TZ).isoformat()
+
+    rows = [
+        {
+            **decision,
+            "stock_id": stock_id,
+            "checked_at": checked_at
+        }
+        for decision in decisions
+    ]
+
+    try:
+
+        for start in range(0, len(rows), UPSERT_BATCH_SIZE):
+
+            (
+                supabase
+                .table("statement_checks")
+                .upsert(
+                    rows[start:start + UPSERT_BATCH_SIZE],
+                    on_conflict="stock_id,item,period_end,period_type"
+                )
+                .execute()
+            )
+
+        return True
+
+    except Exception as e:
+
+        print(
+            f"::warning::تعذر حفظ سجل المقارنة: {e}",
+            flush=True
+        )
+
+        return False
+
+
+def print_reconciliation(symbol, decisions, report):
+
+    counts = Counter(
+        decision["status"]
+        for decision in decisions
+    )
+
+    print(
+        f"⚖️ {symbol} | "
+        + " | ".join(
+            f"{name}={count}"
+            for name, count in sorted(counts.items())
+        ),
+        flush=True
+    )
+
+    print(
+        f"📅 {symbol} | آخر ربع: {report['latest']} "
+        f"| المتوقع: {report['expected']} "
+        f"| {'متأخر' if report['late'] else 'محدث'} "
+        f"| بنود ناقصة: {', '.join(report['missing']) or 'لا يوجد'}",
+        flush=True
+    )
+
+    for decision in decisions:
+
+        if decision["status"] in ("unresolved", "arbitrated"):
+
+            print(
+                f"   {decision['status']} | "
+                f"{decision['item']} {decision['period_type']} "
+                f"{decision['period_end']} | "
+                f"Yahoo={decision['yahoo_value']:,.2f} | "
+                f"StockAnalysis={decision['stockanalysis_value']:,.2f} | "
+                f"المعتمد={decision['source']}",
+                flush=True
+            )
 
 
 # ============================================================
@@ -580,63 +830,85 @@ def process_stock(stock):
         flush=True
     )
 
-    group_success = 0
-    group_failures = 0
-    total_records = 0
+    yahoo_rows = []
+    source_errors = []
 
     for group in FINANCIAL_GROUPS:
 
         try:
 
-            saved = fetch_financial_group(
+            rows = fetch_financial_group(
                 stock_id=stock_id,
                 symbol=symbol,
                 group=group
             )
 
-            if saved > 0:
-                group_success += 1
+            if not rows:
+                source_errors.append(f"yahoo {group['name']}: لا سجلات")
 
-            else:
-                group_failures += 1
-
-                print(
-                    f"🟠 {symbol} | "
-                    f"{group['name']} "
-                    f"لم يرجع سجلات",
-                    flush=True
-                )
-
-            total_records += saved
+            yahoo_rows.extend(rows)
 
         except Exception as e:
 
-            group_failures += 1
-
-            print(
-                f"🔴 {symbol} | "
-                f"{group['name']} | "
-                f"{type(e).__name__}: {e}",
-                flush=True
+            source_errors.append(
+                f"yahoo {group['name']}: {type(e).__name__}: {e}"
             )
 
-    # ========================================================
-    # تحديد حالة البيانات
-    # ========================================================
+    second_values, second_errors = fetch_stockanalysis(symbol)
 
-    if (
-        group_success == len(FINANCIAL_GROUPS)
-        and total_records > 0
-    ):
+    source_errors.extend(
+        f"stockanalysis {error}"
+        for error in second_errors
+    )
 
-        status = "ready"
+    print(
+        f"📥 {symbol} | StockAnalysis أعاد {len(second_values)} سجل",
+        flush=True
+    )
 
-    elif total_records > 0:
+    for error in source_errors:
+        print(f"🟠 {symbol} | {error}", flush=True)
 
-        status = "partial"
+    # لا بيانات جديدة من أي مصدر = فشل، حتى لو كان المخزن موجودًا
+    if yahoo_rows or second_values:
+
+        stored = get_stored_rows(stock_id)
+        history = get_check_history(stock_id)
+
+        decisions = reconcile_stock(
+            symbol,
+            stored,
+            history,
+            yahoo_rows,
+            second_values
+        )
+
+        rows = build_statement_rows(stock_id, decisions)
+
+        # السجل أولًا: هو النسخة الاحتياطية لكل رقم سيُستبدل
+        if history is None or not save_statement_checks(stock_id, decisions):
+            rows = keep_unbacked_values(rows, stored)
+
+        total_records = save_financial_rows(rows)
+
+        report = completeness(
+            decisions,
+            analysis_model,
+            datetime.now(RIYADH_TZ).date()
+        )
+
+        print_reconciliation(symbol, decisions, report)
+
+        status = (
+            "partial"
+            if report["late"] or report["missing"]
+            else "ready"
+        )
 
     else:
 
+        total_records = 0
+        report = None
         status = "error"
 
     update_stock_status(
@@ -664,8 +936,8 @@ def process_stock(stock):
         "analysis_model": analysis_model,
         "status": status,
         "records": total_records,
-        "group_success": group_success,
-        "group_failures": group_failures
+        "report": report,
+        "source_errors": len(source_errors)
     }
 
 
@@ -723,7 +995,7 @@ def run_financial_pipeline():
             flush=True
         )
 
-        return
+        finish_run("financial_data", [])
 
     results = []
 
@@ -768,8 +1040,8 @@ def run_financial_pipeline():
                 ),
                 "status": "error",
                 "records": 0,
-                "group_success": 0,
-                "group_failures": 3
+                "report": None,
+                "source_errors": 0
             })
 
             print(
@@ -872,9 +1144,26 @@ def run_financial_pipeline():
             flush=True
         )
 
+        report = result["report"]
+
+        if report and (report["late"] or report["missing"] or report["unresolved"]):
+
+            print(
+                f"   ↳ آخر ربع {report['latest']}"
+                f"{' (متأخر)' if report['late'] else ''}"
+                f" | ناقص: {', '.join(report['missing']) or '-'}"
+                f" | خلافات غير محسومة: {len(report['unresolved'])}",
+                flush=True
+            )
+
     print(
         "=" * 80,
         flush=True
+    )
+
+    finish_run(
+        "financial_data",
+        results
     )
 
 

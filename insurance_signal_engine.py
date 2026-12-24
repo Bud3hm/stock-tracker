@@ -2,6 +2,11 @@ import os
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    fetch_all,
+    finish_run
+)
+
 
 # ============================================================
 # INSURANCE SIGNAL ENGINE v1.0.1
@@ -331,25 +336,26 @@ def resolve_stock():
 
 def get_financial_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "stock_id,"
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "stock_id,"
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
     return (
-        response.data
-        or []
+        response
     )
 
 
@@ -2212,6 +2218,7 @@ def run_all_active_insurance():
 
     success = 0
     failed = 0
+    failed_symbols = []
 
     for index, stock in enumerate(
         insurance_stocks,
@@ -2247,10 +2254,12 @@ def run_all_active_insurance():
                 success += 1
             else:
                 failed += 1
+                failed_symbols.append(symbol)
 
         except Exception as error:
 
             failed += 1
+            failed_symbols.append(symbol)
 
             print(
                 f"🔴 {symbol} | "
@@ -2296,6 +2305,22 @@ def run_all_active_insurance():
     print(
         "=" * 80,
         flush=True
+    )
+
+    finish_run(
+        "insurance_signal_engine",
+        [
+            {
+                "symbol": item.get("symbol") or str(item.get("id")),
+                "status": (
+                    "error"
+                    if (item.get("symbol") or str(item.get("id")))
+                    in failed_symbols
+                    else "success"
+                )
+            }
+            for item in insurance_stocks
+        ]
     )
 
 

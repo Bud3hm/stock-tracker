@@ -1428,7 +1428,7 @@ def phrase_match(text, phrase):
     pattern = (
         r"(?<![\w\u0600-\u06FF])"
         + re.escape(needle).replace(r"\ ", r"\s+")
-        + r"(?![\w\u0600-\u06FF])"
+        + r"(?:s|es)?(?![\w\u0600-\u06FF])"
     )
 
     return re.search(pattern, haystack, flags=re.I) is not None
@@ -1535,8 +1535,8 @@ def same_event_cluster(company, left, right):
     try:
         day_gap = abs(
             (
-                left_date.date()
-                - right_date.date()
+                datetime.fromisoformat(left_date).date()
+                - datetime.fromisoformat(right_date).date()
             ).days
         )
     except Exception:
@@ -1784,10 +1784,6 @@ def cluster_accepted_events(company, accepted):
 def classify_event(
     title
 ):
-
-    title_lower = normalized_lower(
-        title
-    )
 
     matches = []
 

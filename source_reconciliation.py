@@ -10,6 +10,8 @@ from statistics import mean, median, pstdev
 import requests
 from supabase import create_client
 
+from common import fetch_all
+
 
 # ============================================================
 # SOURCE RECONCILIATION ENGINE v1.1
@@ -806,33 +808,32 @@ class YahooAdapter(
         stock_id
     ):
 
-        response = (
-            supabase
-            .table(
-                "financial_statements"
-            )
-            .select(
-                "metric,"
-                "period_end,"
-                "period_type,"
-                "value,"
-                "currency,"
-                "source"
-            )
-            .eq(
-                "stock_id",
-                stock_id
-            )
-            .eq(
-                "source",
-                "yahoo"
-            )
-            .execute()
+        response = fetch_all(
+            lambda: (
+                supabase
+                .table("financial_statements")
+                .select(
+                    "metric,"
+                    "period_end,"
+                    "period_type,"
+                    "value,"
+                    "currency,"
+                    "source"
+                )
+                .eq(
+                    "stock_id",
+                    stock_id
+                )
+                .eq(
+                    "source",
+                    "yahoo"
+                )
+            ),
+            order_by=("period_end", "period_type", "metric")
         )
 
         return (
-            response.data
-            or []
+            response
         )
 
     def get_canonical(

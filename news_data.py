@@ -662,21 +662,35 @@ def stable_external_id(
     )
 
 
+def phrase_in(
+    phrase,
+    text
+):
+    """مطابقة كلمة كاملة: Elm لا تطابق helmet وfine لا تطابق refinery."""
+
+    phrase = normalized_lower(
+        phrase
+    )
+
+    if not phrase:
+        return False
+
+    return re.search(
+        r"(?<!\w)" + re.escape(phrase) + r"(?:s|es)?(?!\w)",
+        normalized_lower(text)
+    ) is not None
+
+
 def contains_any(
     text,
     keywords
 ):
 
-    lowered = normalized_lower(
-        text
-    )
-
     return any(
-        normalized_lower(
-            keyword
+        phrase_in(
+            keyword,
+            text
         )
-        in lowered
-
         for keyword in keywords
     )
 
@@ -1215,7 +1229,7 @@ def alias_match_score(
             continue
 
         # الاسم الكامل داخل العنوان
-        if alias_lower in title:
+        if phrase_in(alias_lower, title):
 
             # Alias قصير جدًا مثل stc يحتاج وزن أقل قليلًا
             if len(
@@ -1318,10 +1332,10 @@ def classify_event(
                 "keywords"
             ]
 
-            if normalized_lower(
-                keyword
+            if phrase_in(
+                keyword,
+                title_lower
             )
-            in title_lower
         ]
 
         if matched_keywords:
@@ -2143,8 +2157,8 @@ def run_news_pipeline():
     )
 
     print(
-        f"🗄️ Save Target: "
-        f"company_news",
+        "🗄️ Save Target: "
+        "company_news",
         flush=True
     )
 

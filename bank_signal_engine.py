@@ -2,6 +2,11 @@ import os
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    fetch_all,
+    finish_run
+)
+
 
 # ============================================================
 # BANK SIGNAL ENGINE v1.0.1
@@ -253,25 +258,26 @@ def get_stock_info(stock_id):
 
 def get_financial_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "stock_id,"
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "stock_id,"
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
     return (
-        response.data
-        or []
+        response
     )
 
 
@@ -2193,6 +2199,7 @@ def run_all_active_banks():
 
     success = 0
     failed = 0
+    failed_symbols = []
 
     for index, bank in enumerate(
         banks,
@@ -2231,6 +2238,7 @@ def run_all_active_banks():
         except Exception as error:
 
             failed += 1
+            failed_symbols.append(symbol)
 
             print(
                 f"🔴 {symbol} | "
@@ -2273,6 +2281,22 @@ def run_all_active_banks():
     print(
         "=" * 80,
         flush=True
+    )
+
+    finish_run(
+        "bank_signal_engine",
+        [
+            {
+                "symbol": item.get("symbol") or str(item.get("id")),
+                "status": (
+                    "error"
+                    if (item.get("symbol") or str(item.get("id")))
+                    in failed_symbols
+                    else "success"
+                )
+            }
+            for item in banks
+        ]
     )
 
 

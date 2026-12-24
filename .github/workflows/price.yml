@@ -4,11 +4,13 @@ on:
   workflow_dispatch:
 
   schedule:
-    # 10:00 إلى 14:45 بتوقيت الرياض
-    - cron: "*/15 7-11 * * 0-4"
+    # 10:07 إلى 14:52 بتوقيت الرياض.
+    # GitHub يؤخر أو يسقط كثيرًا من التشغيلات المجدولة،
+    # والدقائق 0/15/30/45 هي الأكثر ازدحامًا.
+    - cron: "7,22,37,52 7-11 * * 0-4"
 
-    # رصد أخير الساعة 15:00 بتوقيت الرياض
-    - cron: "0 12 * * 0-4"
+    # رصد أخير 15:25 بعد مزاد الإغلاق
+    - cron: "25 12 * * 0-4"
 
 jobs:
   price-pipeline:
@@ -21,7 +23,7 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
+          python-version: "3.12"
 
       - name: Install dependencies
         run: pip install -r requirements.txt
@@ -29,6 +31,5 @@ jobs:
       - name: Run price data
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-          TICKER_SYMBOL: "2283.SR"
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python -c "import price_data; price_data.analyze_market_snapshot()"

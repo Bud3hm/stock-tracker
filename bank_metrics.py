@@ -2,6 +2,14 @@ import os
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    consecutive_tail,
+    fetch_all,
+    finish_run,
+    is_next_quarter,
+    return_on_equity
+)
+
 
 # ============================================================
 # BANK METRICS ENGINE
@@ -121,6 +129,7 @@ def get_bank_stocks():
             "analysis_model,data_status"
         )
         .eq("analysis_model", "bank")
+        .eq("is_active", True)
         .execute()
     )
 
@@ -133,15 +142,17 @@ def get_bank_stocks():
 
 def get_financial_data(stock_id):
 
-    response = (
-        supabase
-        .table("financial_statements")
-        .select("*")
-        .eq("stock_id", stock_id)
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_statements")
+            .select("*")
+            .eq("stock_id", stock_id)
+        ),
+        order_by=("period_end", "period_type", "metric")
     )
 
-    return response.data or []
+    return response
 
 
 # ============================================================
@@ -209,6 +220,8 @@ def save_metrics(
         timezone.utc
     ).isoformat()
 
+    # القيم الفارغة تُكتب NULL حتى لا تبقى قيمة قديمة
+    # في القاعدة لمؤشر لم يعد قابلًا للحساب.
     records = []
 
     for metric_name, metric_value in metrics.items():
@@ -216,10 +229,6 @@ def save_metrics(
         metric_value = safe_number(
             metric_value
         )
-
-        if metric_value is None:
-            continue
-
         records.append(
             {
                 "stock_id": stock_id,
@@ -229,6 +238,11 @@ def save_metrics(
                 "period_end": period_end
             }
         )
+
+    saved = sum(
+        1 for record in records
+        if record["metric_value"] is not None
+    )
 
     if not records:
         return 0
@@ -247,7 +261,7 @@ def save_metrics(
         .execute()
     )
 
-    return len(records)
+    return saved
 
 
 # ============================================================
@@ -436,11 +450,9 @@ def calculate_bank_annual_metrics(
 
         # ROE للبنك
         "bank_annual_roe":
-            pct(
-                safe_divide(
-                    net_income,
-                    average_equity
-                )
+            return_on_equity(
+                net_income,
+                average_equity
             ),
 
         # هيكل رأس المال
@@ -720,15 +732,13 @@ def calculate_bank_quarter_metrics(
             ),
 
         "bank_q_roe_annualized":
-            pct(
-                safe_divide(
-                    (
-                        net_income * 4
-                        if net_income is not None
-                        else None
-                    ),
-                    equity
-                )
+            return_on_equity(
+                (
+                    net_income * 4
+                    if net_income is not None
+                    else None
+                ),
+                equity
             ),
 
         # رأس المال
@@ -798,6 +808,11 @@ def calculate_bank_ttm_metrics(
         quarterly[d]
         for d in dates
     ]
+
+    # ربع مفقود: كل مؤشرات TTM تصبح None بدل جمع
+    # أربعة أرباع غير متتالية.
+    if len(consecutive_tail(dates)) < 4:
+        quarters = [{}] * 4
 
     revenue = sum_if_complete(
         [
@@ -874,11 +889,9 @@ def calculate_bank_ttm_metrics(
             ),
 
         "bank_ttm_roe":
-            pct(
-                safe_divide(
-                    net_income,
-                    equity
-                )
+            return_on_equity(
+                net_income,
+                equity
             )
     }
 
@@ -1156,7 +1169,13 @@ def calculate_bank_metrics(stock):
             quarterly[
                 quarter_dates[index - 1]
             ]
-            if index > 0
+            if (
+                index > 0
+                and is_next_quarter(
+                    quarter_dates[index - 1],
+                    period_end
+                )
+            )
             else None
         )
 
@@ -1379,6 +1398,16 @@ def run_bank_metrics():
         "=" * 70,
         flush=True
     )
+
+    finish_run(
+        "bank_metrics",
+        [
+            {"symbol": item[0], "status": item[1]}
+            for item in details
+        ],
+        allow_empty=True
+    )
+
 
 
 # ============================================================
