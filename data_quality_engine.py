@@ -2,6 +2,11 @@ import os
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    fetch_all,
+    finish_run
+)
+
 
 # ============================================================
 # DATA QUALITY ENGINE v2
@@ -193,22 +198,24 @@ def get_active_stocks():
 
 def get_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
-    return response.data or []
+    return response
 
 
 # ============================================================
@@ -1429,6 +1436,11 @@ def run_data_quality_engine():
         )
 
     print_summary(
+        results
+    )
+
+    finish_run(
+        "data_quality_engine",
         results
     )
 

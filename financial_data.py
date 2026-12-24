@@ -5,6 +5,8 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 from supabase import create_client
 
+from common import finish_run
+
 
 # ============================================================
 # الإعدادات العامة
@@ -176,6 +178,10 @@ def yahoo_request(endpoint, retries=3):
 
             if response.status_code == 429:
 
+                last_error = RuntimeError(
+                    "Yahoo Rate Limit (HTTP 429)"
+                )
+
                 wait_seconds = attempt * 5
 
                 print(
@@ -311,7 +317,7 @@ def update_stock_status(
             .table("stocks")
             .update({
                 "data_status": status,
-                "updated_at": datetime.now().isoformat()
+                "updated_at": datetime.now(RIYADH_TZ).isoformat()
             })
             .eq("id", stock_id)
             .execute()
@@ -723,7 +729,7 @@ def run_financial_pipeline():
             flush=True
         )
 
-        return
+        finish_run("financial_data", [])
 
     results = []
 
@@ -875,6 +881,11 @@ def run_financial_pipeline():
     print(
         "=" * 80,
         flush=True
+    )
+
+    finish_run(
+        "financial_data",
+        results
     )
 
 

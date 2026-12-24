@@ -2,6 +2,11 @@ import os
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    fetch_all,
+    finish_run
+)
+
 
 # ============================================================
 # HISTORICAL SCORING ENGINE v3.1
@@ -257,6 +262,10 @@ def score_low_good(
     if value is None:
         return None
 
+    # حقوق ملكية سالبة تجعل Debt/Equity سالبًا: أسوأ حالة لا أفضلها
+    if value < 0:
+        return 15.0
+
     if value <= excellent:
         return 100.0
 
@@ -345,22 +354,24 @@ def get_active_stocks():
 
 def get_stock_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
-    return response.data or []
+    return response
 
 
 # ============================================================
@@ -2559,6 +2570,12 @@ def run_scoring_engine():
     print(
         "=" * 84,
         flush=True
+    )
+
+
+    finish_run(
+        "scoring_engine",
+        results
     )
 
 

@@ -2,6 +2,12 @@ import os
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    consecutive_tail,
+    fetch_all,
+    finish_run
+)
+
 
 # ============================================================
 # FINAL DECISION ENGINE v2
@@ -23,6 +29,9 @@ supabase = create_client(
 DECISION_SCORE_METRIC = "decision_score"
 DECISION_CONFIDENCE_METRIC = "decision_confidence"
 DECISION_MOMENTUM_METRIC = "decision_momentum_score"
+# turning_engine_state_code: WEAK / DETERIORATING
+NEGATIVE_TURNING_STATES = {1, 2}
+
 DECISION_RELIABILITY_METRIC = "decision_reliability_score"
 
 
@@ -186,22 +195,24 @@ def get_active_stocks():
 
 def get_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
-    return response.data or []
+    return response
 
 
 # ============================================================
@@ -396,6 +407,13 @@ def score_block(metrics):
             safe_number(
                 metrics.get(
                     "data_continuity_score"
+                )
+            ),
+
+        "turning_state_code":
+            safe_number(
+                metrics.get(
+                    "turning_engine_state_code"
                 )
             ),
 
@@ -1009,6 +1027,8 @@ def calculate_penalty_bonus(
     if (
         turning_engine is not None
         and turning_engine >= 80
+        and scores.get("turning_state_code")
+        not in NEGATIVE_TURNING_STATES
     ):
 
         bonus += 5
@@ -1690,6 +1710,10 @@ def classify_decision(
             or turning >= 65
         )
 
+        # Turning Engine نفسه يقول إن الشركة تتدهور
+        and scores.get("turning_state_code")
+        not in NEGATIVE_TURNING_STATES
+
         and data_quality >= 80
         and freshness >= 80
 
@@ -1947,7 +1971,9 @@ def analyze_stock(stock):
 
     previous_period = (
         valid_periods[-2]
-        if len(valid_periods) >= 2
+        if len(
+            consecutive_tail(valid_periods)
+        ) >= 2
         else None
     )
 
@@ -2606,6 +2632,11 @@ def run_decision_engine():
 
 
     print_summary(
+        results
+    )
+
+    finish_run(
+        "decision_engine",
         results
     )
 

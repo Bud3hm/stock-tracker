@@ -3,6 +3,11 @@ import time
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    fetch_all,
+    finish_run
+)
+
 
 # ============================================================
 # إعداد Supabase
@@ -541,27 +546,26 @@ def get_financial_metrics(stock_id):
 
     def operation():
 
-        response = (
-            supabase
-            .table(
-                "financial_metrics"
-            )
-            .select(
-                "stock_id,"
-                "period_end,"
-                "metric_name,"
-                "metric_value"
-            )
-            .eq(
-                "stock_id",
-                stock_id
-            )
-            .execute()
+        response = fetch_all(
+            lambda: (
+                supabase
+                .table("financial_metrics")
+                .select(
+                    "stock_id,"
+                    "period_end,"
+                    "metric_name,"
+                    "metric_value"
+                )
+                .eq(
+                    "stock_id",
+                    stock_id
+                )
+            ),
+            order_by=("period_end", "metric_name")
         )
 
         return (
-            response.data
-            or []
+            response
         )
 
     return execute_with_retry(
@@ -1739,7 +1743,11 @@ def evaluate_balance_sheet(metrics):
 
     if debt_to_equity is not None:
 
-        if debt_to_equity <= 0.5:
+        # حقوق ملكية سالبة: أسوأ حالة لا أفضلها
+        if debt_to_equity < 0:
+            score = 15.0
+
+        elif debt_to_equity <= 0.5:
             score = 100.0
 
         elif debt_to_equity <= 1:
@@ -4224,6 +4232,11 @@ def run_all_active_stocks():
     print(
         "=" * 88,
         flush=True
+    )
+
+    finish_run(
+        "signal_engine",
+        results
     )
 
 

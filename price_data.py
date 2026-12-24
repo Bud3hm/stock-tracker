@@ -1,10 +1,13 @@
 import os
+import time
 import requests
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from flask import Flask
 from supabase import create_client
+
+from common import finish_run
 
 
 # ============================================================
@@ -18,10 +21,15 @@ app = Flask(__name__)
 # الإعدادات العامة
 # ============================================================
 
-TICKER_SYMBOL = os.environ.get(
-    "TICKER_SYMBOL",
-    "2283.SR"
-)
+# فارغ = كل الشركات المفعلة في جدول stocks
+TICKER_SYMBOL = (
+    os.environ.get("TICKER_SYMBOL")
+    or ""
+).strip()
+
+REQUEST_RETRIES = 3
+
+REQUEST_DELAY_BETWEEN_COMPANIES = 0.5
 
 RIYADH_TZ = ZoneInfo(
     "Asia/Riyadh"
@@ -31,8 +39,9 @@ SUPABASE_URL = os.environ.get(
     "SUPABASE_URL"
 )
 
-SUPABASE_KEY = os.environ.get(
-    "SUPABASE_KEY"
+SUPABASE_KEY = (
+    os.environ.get("SUPABASE_SECRET_KEY")
+    or os.environ.get("SUPABASE_KEY")
 )
 
 supabase = create_client(
@@ -42,57 +51,34 @@ supabase = create_client(
 
 
 # ============================================================
-# رابط Yahoo
+# الأسهم المطلوب رصدها
 # ============================================================
 
-def get_yahoo_url():
+def get_target_stocks():
 
-    return (
-        "https://query1.finance.yahoo.com/"
-        "v8/finance/chart/"
-        f"{TICKER_SYMBOL}"
+    query = (
+        supabase
+        .table("stocks")
+        .select("id,symbol")
     )
 
+    if TICKER_SYMBOL:
+        query = query.eq("symbol", TICKER_SYMBOL)
+    else:
+        query = query.eq("is_active", True)
 
-# ============================================================
-# جلب stock_id من Supabase
-# ============================================================
-
-def get_stock_id(symbol):
-
-    try:
-
-        response = (
-            supabase
-            .table("stocks")
-            .select("id")
-            .eq("symbol", symbol)
-            .limit(1)
-            .execute()
-        )
-
-        if response.data:
-            return response.data[0]["id"]
-
-    except Exception as e:
-
-        print(
-            f"🔴 خطأ جلب stock_id: {e}",
-            flush=True
-        )
-
-    return None
+    return query.order("id").execute().data or []
 
 
 # ============================================================
 # جلب بيانات السعر من Yahoo
 # ============================================================
 
-def get_stock_data():
+def get_stock_data(symbol):
 
-    print(
-        "🔵 بدء جلب البيانات من Yahoo...",
-        flush=True
+    url = (
+        "https://query1.finance.yahoo.com/"
+        f"v8/finance/chart/{symbol}"
     )
 
     params = {
@@ -111,44 +97,184 @@ def get_stock_data():
         )
     }
 
-    response = requests.get(
-        get_yahoo_url(),
-        params=params,
-        headers=headers,
-        timeout=10
+    # Yahoo يرجع أحيانًا 502/429 عابرة
+    for attempt in range(1, REQUEST_RETRIES + 1):
+
+        try:
+
+            response = requests.get(
+                url,
+                params=params,
+                headers=headers,
+                timeout=10
+            )
+
+            response.raise_for_status()
+
+            return response.json()
+
+        except Exception as error:
+
+            if attempt == REQUEST_RETRIES:
+                raise
+
+            print(
+                f"🟠 {symbol} | محاولة {attempt}/{REQUEST_RETRIES} | "
+                f"{type(error).__name__}: {error}",
+                flush=True
+            )
+
+            time.sleep(attempt * 3)
+
+
+# ============================================================
+# ملخص يوم التداول
+# ============================================================
+
+def clean(values):
+
+    return [
+        value
+        for value in values or []
+        if value is not None
+    ]
+
+
+def build_price_record(stock_id, result, now_ksa):
+    """
+    يعيد سجل السعر، أو None إذا لا يوجد تداول اليوم
+    (عطلة رسمية) أو لا يوجد سعر.
+
+    open/high/low/volume لليوم كاملًا، وليست لآخر دقيقة.
+    """
+
+    meta = result.get("meta") or {}
+
+    price = meta.get("regularMarketPrice")
+
+    if price is None:
+        return None
+
+    market_time = meta.get("regularMarketTime")
+
+    if market_time is not None:
+
+        trading_day = datetime.fromtimestamp(
+            market_time,
+            RIYADH_TZ
+        ).date()
+
+        if trading_day != now_ksa.date():
+            return None
+
+    quotes = (
+        (result.get("indicators") or {})
+        .get("quote")
+        or [{}]
+    )[0]
+
+    opens = clean(quotes.get("open"))
+    highs = clean(quotes.get("high"))
+    lows = clean(quotes.get("low"))
+    volumes = clean(quotes.get("volume"))
+
+    day_volume = meta.get("regularMarketVolume")
+
+    if day_volume is None and volumes:
+        day_volume = sum(volumes)
+
+    previous_close = (
+        meta.get("previousClose")
+        or meta.get("chartPreviousClose")
     )
 
+    change_value = None
+    change_percent = None
+
+    if previous_close:
+
+        change_value = price - previous_close
+
+        change_percent = (
+            change_value
+            / previous_close
+        ) * 100
+
+    return {
+        "stock_id": stock_id,
+        "captured_at": now_ksa.isoformat(),
+        "price": price,
+        "previous_close": previous_close,
+        "change_value": change_value,
+        "change_percent": change_percent,
+        "open_price": opens[0] if opens else None,
+        "high_price": (
+            meta.get("regularMarketDayHigh")
+            or (max(highs) if highs else None)
+        ),
+        "low_price": (
+            meta.get("regularMarketDayLow")
+            or (min(lows) if lows else None)
+        ),
+        "close_price": price,
+        "volume": day_volume,
+        "market_state": meta.get("marketState"),
+        "source": "yahoo"
+    }
+
+
+# ============================================================
+# رصد كل الأسهم وحفظها
+# ============================================================
+
+def capture_stock(stock, now_ksa):
+
+    symbol = stock["symbol"]
+
+    data = get_stock_data(symbol)
+
+    result = (
+        (data.get("chart") or {})
+        .get("result")
+    )
+
+    if not result:
+        raise ValueError("Yahoo لم يرجع بيانات")
+
+    record = build_price_record(
+        stock["id"],
+        result[0],
+        now_ksa
+    )
+
+    if record is None:
+
+        print(
+            f"⏭️ {symbol} | لا يوجد تداول اليوم",
+            flush=True
+        )
+
+        return "skipped"
+
+    (
+        supabase
+        .table("price_history")
+        .insert(record)
+        .execute()
+    )
+
+    change = record["change_percent"]
+
     print(
-        f"🟢 Yahoo HTTP Status: "
-        f"{response.status_code}",
+        f"💾 {symbol} | السعر={record['price']} | "
+        f"التغير="
+        f"{'N/A' if change is None else f'{change:+.2f}%'} | "
+        f"الحجم={record['volume']}",
         flush=True
     )
 
-    response.raise_for_status()
+    return "success"
 
-    return response.json()
-
-
-# ============================================================
-# آخر قيمة صحيحة
-# ============================================================
-
-def last_valid(values):
-
-    if not values:
-        return None
-
-    for value in reversed(values):
-
-        if value is not None:
-            return value
-
-    return None
-
-
-# ============================================================
-# تحليل وحفظ رصد واحد
-# ============================================================
 
 def analyze_market_snapshot():
 
@@ -156,433 +282,43 @@ def analyze_market_snapshot():
         RIYADH_TZ
     )
 
-    now_text = now_ksa.strftime(
-        "%Y-%m-%d %H:%M:%S"
-    )
+    stocks = get_target_stocks()
 
     print(
-        "\n" + "=" * 75,
+        f"📊 رصد الأسعار | {len(stocks)} شركة | "
+        f"{now_ksa.strftime('%Y-%m-%d %H:%M:%S')} الرياض",
         flush=True
     )
 
-    print(
-        f"📊 رصد السهم - {TICKER_SYMBOL}",
-        flush=True
-    )
+    results = []
 
-    print(
-        f"🕐 وقت الرصد - الرياض: "
-        f"{now_text}",
-        flush=True
-    )
+    for index, stock in enumerate(stocks):
 
-    print(
-        "=" * 75,
-        flush=True
-    )
+        if index:
+            time.sleep(REQUEST_DELAY_BETWEEN_COMPANIES)
 
-    try:
+        try:
 
-        data = get_stock_data()
+            status = capture_stock(stock, now_ksa)
 
-        chart = data.get(
-            "chart",
-            {}
-        )
+        except Exception as error:
 
-        result = chart.get(
-            "result"
-        )
-
-        if not result:
+            status = "error"
 
             print(
-                "🔴 Yahoo لم يرجع بيانات للسهم",
+                f"🔴 {stock['symbol']} | "
+                f"{type(error).__name__}: {error}",
                 flush=True
             )
 
-            return
+        results.append({
+            "symbol": stock["symbol"],
+            "status": status
+        })
 
-        result = result[0]
+    finish_run("price_data", results)
 
-        meta = result.get(
-            "meta",
-            {}
-        )
-
-        symbol = (
-            meta.get("symbol")
-            or TICKER_SYMBOL
-        )
-
-        current_price = meta.get(
-            "regularMarketPrice"
-        )
-
-        previous_close = meta.get(
-            "previousClose"
-        )
-
-        chart_previous_close = meta.get(
-            "chartPreviousClose"
-        )
-
-        currency = meta.get(
-            "currency"
-        )
-
-        exchange = meta.get(
-            "exchangeName"
-        )
-
-        market_state = meta.get(
-            "marketState"
-        )
-
-        instrument_type = meta.get(
-            "instrumentType"
-        )
-
-        print(
-            "\n📌 البيانات اللحظية",
-            flush=True
-        )
-
-        print(
-            "-" * 60,
-            flush=True
-        )
-
-        print(
-            f"🔹 الرمز: {symbol}",
-            flush=True
-        )
-
-        print(
-            f"💰 السعر الحالي: "
-            f"{current_price}",
-            flush=True
-        )
-
-        print(
-            f"📊 الإغلاق السابق: "
-            f"{previous_close}",
-            flush=True
-        )
-
-        print(
-            f"📊 إغلاق الرسم السابق: "
-            f"{chart_previous_close}",
-            flush=True
-        )
-
-        print(
-            f"💵 العملة: {currency}",
-            flush=True
-        )
-
-        print(
-            f"🏦 السوق: {exchange}",
-            flush=True
-        )
-
-        print(
-            f"📡 حالة السوق: "
-            f"{market_state}",
-            flush=True
-        )
-
-        print(
-            f"📋 نوع الأداة: "
-            f"{instrument_type}",
-            flush=True
-        )
-
-        # ====================================================
-        # حساب التغير
-        # ====================================================
-
-        change_value = None
-        change_percent = None
-
-        if (
-            isinstance(
-                current_price,
-                (int, float)
-            )
-            and isinstance(
-                previous_close,
-                (int, float)
-            )
-            and previous_close != 0
-        ):
-
-            change_value = (
-                current_price
-                - previous_close
-            )
-
-            change_percent = (
-                change_value
-                / previous_close
-            ) * 100
-
-            print(
-                "\n📈 التغير",
-                flush=True
-            )
-
-            print(
-                "-" * 60,
-                flush=True
-            )
-
-            print(
-                f"💵 التغير: "
-                f"{change_value:+.2f}",
-                flush=True
-            )
-
-            print(
-                f"📊 نسبة التغير: "
-                f"{change_percent:+.2f}%",
-                flush=True
-            )
-
-        # ====================================================
-        # بيانات آخر دقيقة
-        # ====================================================
-
-        last_open = None
-        last_high = None
-        last_low = None
-        last_close = None
-        last_volume = None
-
-        timestamps = result.get(
-            "timestamp",
-            []
-        )
-
-        indicators = result.get(
-            "indicators",
-            {}
-        )
-
-        quotes = indicators.get(
-            "quote",
-            []
-        )
-
-        if timestamps and quotes:
-
-            quote = quotes[0]
-
-            last_open = last_valid(
-                quote.get(
-                    "open",
-                    []
-                )
-            )
-
-            last_high = last_valid(
-                quote.get(
-                    "high",
-                    []
-                )
-            )
-
-            last_low = last_valid(
-                quote.get(
-                    "low",
-                    []
-                )
-            )
-
-            last_close = last_valid(
-                quote.get(
-                    "close",
-                    []
-                )
-            )
-
-            last_volume = last_valid(
-                quote.get(
-                    "volume",
-                    []
-                )
-            )
-
-            print(
-                "\n🕯️ آخر بيانات دقيقة متاحة",
-                flush=True
-            )
-
-            print(
-                "-" * 60,
-                flush=True
-            )
-
-            print(
-                f"فتح: {last_open}",
-                flush=True
-            )
-
-            print(
-                f"أعلى: {last_high}",
-                flush=True
-            )
-
-            print(
-                f"أدنى: {last_low}",
-                flush=True
-            )
-
-            print(
-                f"إغلاق: {last_close}",
-                flush=True
-            )
-
-            print(
-                f"حجم التداول: "
-                f"{last_volume}",
-                flush=True
-            )
-
-        # ====================================================
-        # التأكد من وجود السهم
-        # ====================================================
-
-        stock_id = get_stock_id(
-            symbol
-        )
-
-        if stock_id is None:
-
-            print(
-                f"🔴 السهم {symbol} "
-                f"غير موجود في جدول stocks",
-                flush=True
-            )
-
-            return
-
-        if current_price is None:
-
-            print(
-                "🔴 لا يوجد سعر صالح للحفظ",
-                flush=True
-            )
-
-            return
-
-        # ====================================================
-        # تجهيز السجل
-        # ====================================================
-
-        price_record = {
-
-            "stock_id":
-                stock_id,
-
-            "captured_at":
-                now_ksa.isoformat(),
-
-            "price":
-                current_price,
-
-            "previous_close":
-                previous_close,
-
-            "change_value":
-                change_value,
-
-            "change_percent":
-                change_percent,
-
-            "open_price":
-                last_open,
-
-            "high_price":
-                last_high,
-
-            "low_price":
-                last_low,
-
-            "close_price":
-                last_close,
-
-            "volume":
-                last_volume,
-
-            "market_state":
-                market_state,
-
-            "source":
-                "yahoo"
-        }
-
-        # ====================================================
-        # الحفظ في Supabase
-        # ====================================================
-
-        (
-            supabase
-            .table("price_history")
-            .insert(price_record)
-            .execute()
-        )
-
-        print(
-            "💾 تم حفظ الرصد في Supabase",
-            flush=True
-        )
-
-        print(
-            "🟢 انتهى الرصد بنجاح",
-            flush=True
-        )
-
-        print(
-            f"🕐 وقت الانتهاء: "
-            f"{datetime.now(RIYADH_TZ).strftime('%H:%M:%S')}",
-            flush=True
-        )
-
-        print(
-            "=" * 75,
-            flush=True
-        )
-
-    except Exception as e:
-
-        print(
-            "\n" + "=" * 75,
-            flush=True
-        )
-
-        print(
-            "🔴 حدث خطأ أثناء الرصد",
-            flush=True
-        )
-
-        print(
-            f"نوع الخطأ: "
-            f"{type(e).__name__}",
-            flush=True
-        )
-
-        print(
-            f"التفاصيل: {e}",
-            flush=True
-        )
-
-        print(
-            "=" * 75,
-            flush=True
-        )
-
-        raise
+    return results
 
 
 # ============================================================
@@ -594,7 +330,7 @@ def home():
 
     return (
         "Saudi Stock Monitor is running. "
-        f"Stock: {TICKER_SYMBOL}"
+        f"Stock: {TICKER_SYMBOL or 'ALL'}"
     )
 
 

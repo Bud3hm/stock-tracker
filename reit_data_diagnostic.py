@@ -2,6 +2,8 @@ import os
 from collections import defaultdict
 from supabase import create_client
 
+from common import fetch_all
+
 
 # ============================================================
 # REIT RAW DATA DIAGNOSTIC
@@ -115,28 +117,27 @@ def get_stock(symbol):
 
 def get_raw_financial_data(stock_id):
 
-    response = (
-        supabase
-        .table("financial_statements")
-        .select(
-            "metric,"
-            "period_end,"
-            "period_type,"
-            "value,"
-            "currency,"
-            "source"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .order(
-            "period_end"
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_statements")
+            .select(
+                "metric,"
+                "period_end,"
+                "period_type,"
+                "value,"
+                "currency,"
+                "source"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "period_type", "metric")
     )
 
-    return response.data or []
+    return response
 
 
 # ============================================================
@@ -145,22 +146,24 @@ def get_raw_financial_data(stock_id):
 
 def get_calculated_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
-    return response.data or []
+    return response
 
 
 # ============================================================

@@ -1,0 +1,34 @@
+import importlib
+import os
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path[:0] = [str(ROOT), str(ROOT / "tests")]
+
+os.environ.update(
+    SUPABASE_URL="http://fake", SUPABASE_SECRET_KEY="fake", SUPABASE_KEY="fake"
+)
+
+ENGINES = [p.stem for p in ROOT.glob("*.py")]
+
+
+@pytest.fixture
+def load(monkeypatch):
+    """load(db, yahoo) -> دالة تستورد أي محرك مربوطًا بالقاعدة الوهمية."""
+    import requests
+    import supabase
+    import time
+
+    def bind(db, yahoo=None):
+        monkeypatch.setattr(supabase, "create_client", lambda *_: db)
+        monkeypatch.setattr(time, "sleep", lambda _: None)
+        if yahoo:
+            monkeypatch.setattr(requests, "get", yahoo.get)
+        for name in ENGINES:
+            sys.modules.pop(name, None)
+        return importlib.import_module
+
+    return bind

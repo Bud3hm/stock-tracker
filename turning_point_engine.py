@@ -2,6 +2,12 @@ import os
 from datetime import datetime, timezone
 from supabase import create_client
 
+from common import (
+    consecutive_tail,
+    fetch_all,
+    finish_run
+)
+
 
 # ============================================================
 # TURNING POINT ENGINE v2.0.2
@@ -250,22 +256,24 @@ def get_active_stocks():
 
 def get_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
-    return response.data or []
+    return response
 
 
 # ============================================================
@@ -2300,6 +2308,11 @@ def evaluate_period(
         + 1
     ]
 
+    # لا نقارن أرباعًا غير متجاورة عند غياب ربع كامل
+    selected_periods = consecutive_tail(
+        selected_periods
+    )
+
     history = [
         periods[
             period_end
@@ -3219,6 +3232,11 @@ def run_turning_point_engine():
         )
 
     print_summary(
+        results
+    )
+
+    finish_run(
+        "turning_point_engine",
         results
     )
 

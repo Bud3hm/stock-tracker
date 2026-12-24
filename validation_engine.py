@@ -1,6 +1,8 @@
 import os
 from supabase import create_client
 
+from common import fetch_all
+
 
 # ============================================================
 # VALIDATION ENGINE v1.2.3
@@ -53,16 +55,6 @@ supabase = create_client(
 
 ENGINE_VERSION = "1.2.3"
 
-DEFAULT_VALIDATION_SYMBOLS = [
-    "4030.SR",  # البحري
-    "4190.SR",  # جرير
-    "8010.SR",  # التعاونية
-    "1831.SR",  # مهارة
-    "1111.SR",  # مجموعة تداول السعودية
-    "2283.SR",  # المطاحن الأولى
-    "7203.SR",  # علم
-    "1150.SR"   # مصرف الإنماء
-]
 
 
 MODEL_PREFIX = {
@@ -230,14 +222,32 @@ def print_separator():
     )
 
 
+def get_active_symbols():
+
+    response = (
+        supabase
+        .table("stocks")
+        .select("symbol")
+        .eq("is_active", True)
+        .order("symbol")
+        .execute()
+    )
+
+    return [
+        row["symbol"]
+        for row in response.data or []
+    ]
+
+
 def get_validation_symbols():
 
     env_value = os.environ.get(
         "VALIDATION_SYMBOLS"
     )
 
+    # بدون تحديد: كل الشركات المفعلة، وليس عينة ثابتة
     if not env_value:
-        return DEFAULT_VALIDATION_SYMBOLS
+        return get_active_symbols()
 
     symbols = [
         symbol.strip()
@@ -248,7 +258,7 @@ def get_validation_symbols():
     return (
         symbols
         if symbols
-        else DEFAULT_VALIDATION_SYMBOLS
+        else get_active_symbols()
     )
 
 
@@ -315,24 +325,25 @@ def get_stocks(symbols):
 
 def get_metrics(stock_id):
 
-    response = (
-        supabase
-        .table("financial_metrics")
-        .select(
-            "period_end,"
-            "metric_name,"
-            "metric_value"
-        )
-        .eq(
-            "stock_id",
-            stock_id
-        )
-        .execute()
+    response = fetch_all(
+        lambda: (
+            supabase
+            .table("financial_metrics")
+            .select(
+                "period_end,"
+                "metric_name,"
+                "metric_value"
+            )
+            .eq(
+                "stock_id",
+                stock_id
+            )
+        ),
+        order_by=("period_end", "metric_name")
     )
 
     return (
-        response.data
-        or []
+        response
     )
 
 
