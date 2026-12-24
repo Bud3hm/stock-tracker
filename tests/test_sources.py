@@ -121,6 +121,17 @@ def test_undecidable_conflict_is_flagged_and_official_wins():
     assert (got["value"], got["source"]) == (61.4e6, "official")
 
 
+def test_restated_quarter_is_not_decided_by_the_old_annual_total():
+    # مهارة 2025: الربع الثالث أُعيد عرضه من 44.46 إلى 61.4 بعد إعلان السنة
+    ends = ["2025-03-31", "2025-06-30", "2025-09-30", "2025-12-31"]
+    old = {("3M", q, "NetIncome"): v * 1e6 for q, v in zip(ends, [44.46, 44.38, 44.46, 139.46])}
+    old[("12M", "2025-12-31", "NetIncome")] = 272.77e6
+    for item, value in (("PretaxIncome", 48.13e6), ("TaxProvision", 3.67e6)):
+        old[("3M", ends[2], item)] = value
+    new = {**old, ("3M", ends[2], "NetIncome"): 61.4e6, ("3M", ends[2], "PretaxIncome"): 65.07e6}
+    assert decide(old, new)[(ends[2], "NetIncome")]["status"] == "unresolved"
+
+
 def test_derived_value_is_not_evidence():
     yahoo = {**series("CostOfRevenue", [60]), **series("GrossProfit", [40])}
     second = series("TotalRevenue", [130])

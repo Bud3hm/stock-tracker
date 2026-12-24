@@ -202,6 +202,15 @@ def align_free_cash_flow(decisions):
 
 
 def arbitrate(key, yahoo, second, derived, annual_agreed):
+    # كلا المصدرين متسق داخل الفترة نفسها = رقم أصلي ورقم أعادت الشركة عرضه.
+    # مجموع السنة ينحاز للأصلي، فلا يصلح حكمًا هنا؛ يحسمه الإفصاح الرسمي.
+    if all(
+        (votes := consistency_votes(key, values, derived.get(name, set()), {}))[1]
+        and votes[0] == votes[1]
+        for name, values in (("yahoo", yahoo), ("stockanalysis", second))
+    ):
+        return yahoo[key], "yahoo", "unresolved"
+
     scores = {}
     for name, values in (("yahoo", yahoo), ("stockanalysis", second)):
         passed, total = consistency_votes(
