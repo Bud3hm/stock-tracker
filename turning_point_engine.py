@@ -1,8 +1,10 @@
+import math
 import os
 from datetime import datetime, timezone
 from supabase import create_client
 
 from common import (
+    SMOOTHED_CASH,
     consecutive_tail,
     fetch_all,
     finish_run
@@ -789,6 +791,20 @@ def evaluate_margin_metric(
 # ============================================================
 
 def evaluate_standard(history):
+
+    # النقد على 12 شهرًا كي لا يصنع ربع واحد نقطة تحول
+    history = [
+        {
+            **metrics,
+            **{
+                name: metrics.get(smoothed)
+                for name, smoothed in SMOOTHED_CASH.items()
+                # سلسلة واحدة كاملة: لا نقارن ربعًا بـ12 شهرًا
+                if history[-1].get(smoothed) is not None
+            }
+        }
+        for metrics in history
+    ]
 
     signals = new_signals()
     reasons = []
@@ -1901,14 +1917,18 @@ def calculate_turning_score(
         if value < 0:
             negative_points += abs(value)
 
-    raw_score = (
-        25
-        + positive_points
+    # منحنى متدرج: نفس الميل القديم حول الوسط، لكن دون تشبع.
+    # القص عند 0 و100 كان يساوي بين 40% من النتائج.
+    net_points = (
+        positive_points
         - negative_points
     )
 
-    raw_score = clamp(
-        raw_score
+    raw_score = 100 / (
+        1
+        + math.exp(
+            -(net_points - 25) / 25
+        )
     )
 
     confidence = (

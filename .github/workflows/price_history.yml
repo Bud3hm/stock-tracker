@@ -1,0 +1,26 @@
+name: Price History (no database writes)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/price_history.py", ".github/workflows/price_history.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -q requests
+      - run: >
+          python tools/price_history.py ^TASI.SR
+          1111.SR 1150.SR 1211.SR 1320.SR 1810.SR 1831.SR 2082.SR 2222.SR 2282.SR
+          2283.SR 4002.SR 4011.SR 4015.SR 4030.SR 4163.SR 4190.SR 4210.SR 4250.SR
+          7010.SR 7203.SR 8010.SR

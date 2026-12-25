@@ -72,6 +72,19 @@ def return_on_equity(net_income, equity):
     return (net_income / equity) * 100
 
 
+# مؤشرات النقد: 12 شهرًا أولًا، والربع بديل عند قصر التاريخ
+SMOOTHED_CASH = {
+    "q_ocf_growth_yoy": "ttm_ocf_growth_yoy",
+    "q_fcf_growth_yoy": "ttm_fcf_growth_yoy",
+    "q_cash_conversion": "ttm_cash_conversion",
+}
+
+
+def smoothed_cash(metrics, name):
+    value = metrics.get(SMOOTHED_CASH[name])
+    return metrics.get(name) if value is None else value
+
+
 # ============================================================
 # تجاور الأرباع
 # ============================================================

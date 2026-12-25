@@ -9,6 +9,11 @@ on:
     - cron: "30 6 * * *"
 
 
+# لا يعمل تشغيلان على القاعدة في الوقت نفسه
+concurrency:
+  group: financial-pipeline
+  cancel-in-progress: false
+
 jobs:
 
   financial-pipeline:
