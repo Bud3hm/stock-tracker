@@ -583,14 +583,7 @@ def detect_limited_data(
                 None
         }
 
-    latest_period = (
-        model_periods[-1]
-    )
 
-    latest = periods.get(
-        latest_period,
-        {}
-    )
 
 
     return {
