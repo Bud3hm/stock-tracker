@@ -46,7 +46,6 @@ MODEL_PREFIX = {
     "standard": "q_",
     "bank": "bank_q_",
     "insurance": "insurance_q_",
-    "reit": "reit_q_"
 }
 
 
@@ -88,13 +87,6 @@ REQUIRED_METRICS = {
         "insurance_ttm_cash_conversion"
     ],
 
-    "reit": [
-        "reit_q_revenue_growth_yoy",
-        "reit_q_operating_income_growth_yoy",
-        "reit_q_net_income_growth_yoy",
-        "reit_q_debt_to_assets",
-        "reit_ttm_cash_conversion"
-    ]
 }
 
 

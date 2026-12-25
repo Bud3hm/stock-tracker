@@ -51,7 +51,6 @@ RETRY_DELAY_SECONDS = 2.0
 
 SUPPORTED_SIGNAL_MODELS = {
     "standard",
-    "reit"
 }
 
 SPECIALIZED_MODELS = {
@@ -65,8 +64,6 @@ MODEL_QUARTER_PREFIX = {
     "standard":
         "q_",
 
-    "reit":
-        "reit_q_",
 
     "bank":
         "bank_q_",
@@ -81,8 +78,6 @@ MODEL_CONFIDENCE_METRIC = {
     "standard":
         "data_confidence_score",
 
-    "reit":
-        "reit_data_confidence_score",
 
     "bank":
         "bank_data_confidence_score",
@@ -104,9 +99,6 @@ MODEL_CONFIDENCE_METRIC = {
 # 7 Working Capital
 # = 100
 #
-# REIT:
-# Working Capital غير مطبق
-# = 93
 # ============================================================
 
 MODEL_TOTAL_WEIGHT = {
@@ -114,155 +106,8 @@ MODEL_TOTAL_WEIGHT = {
     "standard":
         100.0,
 
-    "reit":
-        93.0
 }
 
-
-# ============================================================
-# REIT -> Generic Aliases
-#
-# لا نعدل أسماء المؤشرات في Supabase.
-# فقط نترجمها داخل Signal Engine.
-# ============================================================
-
-REIT_ALIASES = {
-
-    # --------------------------------------------------------
-    # Growth
-    # --------------------------------------------------------
-
-    "q_revenue_growth_yoy":
-        "reit_q_revenue_growth_yoy",
-
-    "q_net_income_growth_yoy":
-        "reit_q_net_income_growth_yoy",
-
-    "q_revenue_growth_qoq":
-        "reit_q_revenue_growth_qoq",
-
-    "q_net_income_growth_qoq":
-        "reit_q_net_income_growth_qoq",
-
-    # --------------------------------------------------------
-    # Operating Income
-    # --------------------------------------------------------
-
-    "q_operating_income_growth_yoy":
-        "reit_q_operating_income_growth_yoy",
-
-    "q_operating_income_growth_qoq":
-        "reit_q_operating_income_growth_qoq",
-
-    # --------------------------------------------------------
-    # Margins
-    # --------------------------------------------------------
-
-    "q_operating_margin_change_yoy":
-        "reit_q_operating_margin_change_yoy",
-
-    "q_net_margin_change_yoy":
-        "reit_q_net_margin_change_yoy",
-
-    "q_operating_margin_change_qoq":
-        "reit_q_operating_margin_change_qoq",
-
-    "q_net_margin_change_qoq":
-        "reit_q_net_margin_change_qoq",
-
-    "q_operating_margin":
-        "reit_q_operating_margin",
-
-    "q_net_margin":
-        "reit_q_net_margin",
-
-    # --------------------------------------------------------
-    # Cash
-    # --------------------------------------------------------
-
-    "q_cash_conversion":
-        "reit_q_cash_conversion",
-
-    "q_ocf_growth_yoy":
-        "reit_q_ocf_growth_yoy",
-
-    "q_fcf_growth_yoy":
-        "reit_q_fcf_growth_yoy",
-
-    "q_ocf_growth_qoq":
-        "reit_q_ocf_growth_qoq",
-
-    "q_fcf_growth_qoq":
-        "reit_q_fcf_growth_qoq",
-
-    "ttm_cash_conversion":
-        "reit_ttm_cash_conversion",
-
-    "ttm_fcf_margin":
-        "reit_ttm_fcf_margin",
-
-    "ttm_net_margin":
-        "reit_ttm_net_margin",
-
-    # --------------------------------------------------------
-    # Balance Sheet
-    # --------------------------------------------------------
-
-    "q_debt_growth_qoq":
-        "reit_q_debt_growth_qoq",
-
-    "q_debt_growth_yoy":
-        "reit_q_debt_growth_yoy",
-
-    "q_debt_to_equity":
-        "reit_q_debt_to_equity",
-
-    "q_debt_to_assets":
-        "reit_q_debt_to_assets",
-
-    "q_cash_growth_qoq":
-        "reit_q_cash_growth_qoq",
-
-    "q_equity_growth_qoq":
-        "reit_q_equity_growth_qoq",
-
-    "q_equity_growth_yoy":
-        "reit_q_equity_growth_yoy",
-
-    "q_assets_growth_qoq":
-        "reit_q_assets_growth_qoq",
-
-    "q_assets_growth_yoy":
-        "reit_q_assets_growth_yoy",
-
-    # --------------------------------------------------------
-    # Raw Quarterly Values
-    # --------------------------------------------------------
-
-    "q_revenue":
-        "reit_q_revenue",
-
-    "q_net_income":
-        "reit_q_net_income",
-
-    "q_operating_income":
-        "reit_q_operating_income",
-
-    "q_total_assets":
-        "reit_q_total_assets",
-
-    "q_total_liabilities":
-        "reit_q_total_liabilities",
-
-    "q_equity":
-        "reit_q_equity",
-
-    "q_total_debt":
-        "reit_q_total_debt",
-
-    "q_cash":
-        "reit_q_cash"
-}
 
 
 # ============================================================
@@ -640,38 +485,6 @@ def normalize_metrics(
 
         return normalized
 
-    if analysis_model == "reit":
-
-        for (
-            generic_name,
-            reit_name
-        ) in REIT_ALIASES.items():
-
-            metric_value = safe_number(
-                metrics.get(
-                    reit_name
-                )
-            )
-
-            if metric_value is not None:
-
-                normalized[
-                    generic_name
-                ] = metric_value
-
-        reit_confidence = safe_number(
-            metrics.get(
-                "reit_data_confidence_score"
-            )
-        )
-
-        if reit_confidence is not None:
-
-            normalized[
-                "data_confidence_score"
-            ] = reit_confidence
-
-        return normalized
 
     return normalized
 
@@ -3874,24 +3687,6 @@ def run_signal_engine(
         flush=True
     )
 
-    if (
-        analysis_model == "reit"
-        and evaluated_periods == 0
-    ):
-
-        print(
-            "🟡 REIT DATA STATUS: "
-            "البيانات الربعية موجودة، "
-            "لكنها غير كافية حاليًا "
-            "لإصدار Signal موثوق.",
-            flush=True
-        )
-
-        print(
-            "✅ هذا نقص من مصدر البيانات "
-            "وليس خطأ في Signal Engine.",
-            flush=True
-        )
 
     print_separator()
 

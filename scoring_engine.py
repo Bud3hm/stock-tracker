@@ -17,8 +17,6 @@ from common import (
 # أهم التغييرات:
 #
 # 1) نقص البيانات لا يتحول إلى Opportunity وهمي.
-# 2) REIT لديه Data Gate صارم.
-# 3) REIT يحتاج بيانات تشغيلية وربحية فعلية، لا Balance فقط.
 # 4) تنظيف Scoring القديم باستخدام UPSERT + NULL بدل DELETE.
 # 5) Missing data = NOT SCORED وليس Score=0.
 # 6) Standard / Bank / Insurance تبقى بنفس المنطق.
@@ -48,7 +46,7 @@ supabase = create_client(
 
 
 ENGINE_NAME = (
-    "HISTORICAL SCORING ENGINE v3.1 | STRICT REIT DATA GATE"
+    "HISTORICAL SCORING ENGINE v3.1"
 )
 
 
@@ -488,8 +486,6 @@ MODEL_PREFIX = {
     "insurance":
         "insurance_q_",
 
-    "reit":
-        "reit_q_"
 }
 
 
@@ -997,268 +993,6 @@ def score_insurance(metrics):
     }
 
 
-# ============================================================
-# REIT STRICT DATA GATE
-#
-# REIT لا يمر إلا إذا:
-#
-# 1) يوجد usable flag مقبول
-# 2) Current Coverage >= 60%
-# 3) Confidence >= 50%
-# 4) يوجد اثنان على الأقل من:
-#    Revenue YoY
-#    Operating Income YoY
-#    Net Income YoY
-#
-# الهدف:
-# منع Balance Sheet فقط من تكوين Opportunity.
-# ============================================================
-
-
-def reit_data_gate(metrics):
-
-    usable_flag = safe_number(
-        metrics.get(
-            "reit_data_usable_flag"
-        )
-    )
-
-    current_coverage = safe_number(
-        metrics.get(
-            "reit_data_current_coverage_pct"
-        )
-    )
-
-    confidence = safe_number(
-        metrics.get(
-            "reit_data_confidence_score"
-        )
-    )
-
-
-    core_metrics = [
-        "reit_q_revenue_growth_yoy",
-        "reit_q_operating_income_growth_yoy",
-        "reit_q_net_income_growth_yoy"
-    ]
-
-
-    core_available = sum(
-        1
-
-        for metric_name in core_metrics
-
-        if safe_number(
-            metrics.get(
-                metric_name
-            )
-        ) is not None
-    )
-
-
-    core_gate = (
-        core_available >= 2
-    )
-
-
-    coverage_gate = (
-        current_coverage is not None
-        and current_coverage >= 60.0
-    )
-
-
-    confidence_gate = (
-        confidence is not None
-        and confidence >= 50.0
-    )
-
-
-    usable_gate = (
-        usable_flag is None
-        or usable_flag >= 1.0
-    )
-
-
-    return (
-        usable_gate
-        and coverage_gate
-        and confidence_gate
-        and core_gate
-    )
-
-
-# ============================================================
-# REIT Scoring
-# ============================================================
-
-
-def score_reit(metrics):
-
-    confidence = (
-        clamp(
-            metrics.get(
-                "reit_data_confidence_score"
-            )
-        )
-        or 0.0
-    )
-
-
-    gate_passed = reit_data_gate(
-        metrics
-    )
-
-
-    if not gate_passed:
-
-        return {
-            "growth_score":
-                None,
-
-            "quality_score":
-                None,
-
-            "cash_score":
-                None,
-
-            "balance_score":
-                None,
-
-            "confidence_score":
-                confidence,
-
-            "data_gate_passed":
-                0.0
-        }
-
-
-    growth = weighted_average([
-        (
-            score_growth(
-                metrics.get(
-                    "reit_q_revenue_growth_yoy"
-                )
-            ),
-            30
-        ),
-        (
-            score_growth(
-                metrics.get(
-                    "reit_q_operating_income_growth_yoy"
-                )
-            ),
-            30
-        ),
-        (
-            score_growth(
-                metrics.get(
-                    "reit_q_net_income_growth_yoy"
-                )
-            ),
-            25
-        ),
-        (
-            score_growth(
-                metrics.get(
-                    "reit_q_equity_growth_yoy"
-                )
-            ),
-            15
-        )
-    ])
-
-
-    quality = weighted_average([
-        (
-            score_margin_change(
-                metrics.get(
-                    "reit_q_operating_margin_change_yoy"
-                )
-            ),
-            35
-        ),
-        (
-            score_margin_change(
-                metrics.get(
-                    "reit_q_net_margin_change_yoy"
-                )
-            ),
-            25
-        ),
-        (
-            score_cash_conversion(
-                metrics.get(
-                    "reit_ttm_cash_conversion"
-                )
-            ),
-            40
-        )
-    ])
-
-
-    cash = weighted_average([
-        (
-            score_cash_conversion(
-                metrics.get(
-                    "reit_ttm_cash_conversion"
-                )
-            ),
-            60
-        ),
-        (
-            score_growth(
-                metrics.get(
-                    "reit_q_ocf_growth_yoy"
-                )
-            ),
-            40
-        )
-    ])
-
-
-    balance = weighted_average([
-        (
-            score_low_good(
-                metrics.get(
-                    "reit_q_debt_to_assets"
-                ),
-                excellent=25,
-                acceptable=35,
-                high=50
-            ),
-            60
-        ),
-        (
-            inverse_growth_score(
-                metrics.get(
-                    "reit_q_debt_growth_yoy"
-                )
-            ),
-            40
-        )
-    ])
-
-
-    return {
-        "growth_score":
-            growth,
-
-        "quality_score":
-            quality,
-
-        "cash_score":
-            cash,
-
-        "balance_score":
-            balance,
-
-        "confidence_score":
-            confidence,
-
-        "data_gate_passed":
-            1.0
-    }
-
 
 # ============================================================
 # Router
@@ -1285,10 +1019,6 @@ def calculate_component_scores(
             metrics
         )
 
-    if analysis_model == "reit":
-        return score_reit(
-            metrics
-        )
 
     return None
 
@@ -1383,29 +1113,9 @@ def calculate_final_scores(
 
 
     # ========================================================
-    # REIT Safety Gate
+    # Safety Gate
     # ========================================================
 
-    if (
-        analysis_model == "reit"
-        and data_gate_passed < 1.0
-    ):
-
-        return {
-            "opportunity_score":
-                None,
-
-            "risk_score":
-                None,
-
-            "turning_point_score":
-                None,
-
-            "components_available":
-                float(
-                    available_components
-                )
-        }
 
 
     # ========================================================
@@ -1872,24 +1582,9 @@ def score_stock_history(stock):
     ]
 
 
-    if (
-        analysis_model == "reit"
-        and safe_number(
-            latest.get(
-                "data_gate"
-            )
-        ) == 0.0
-    ):
-
-        status = (
-            "limited_data"
-        )
-
-    else:
-
-        status = (
-            "success"
-        )
+    status = (
+        "success"
+    )
 
 
     return {

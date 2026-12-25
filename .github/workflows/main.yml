@@ -85,14 +85,6 @@ jobs:
 
 
       # ======================================================
-      # REIT
-      #
-      # متوقف حاليًا من النسخة الشخصية
-      # ملف reit_metrics.py محفوظ للمستقبل
-      # ======================================================
-
-
-      # ======================================================
       # 5) Scoring Engine
       # ======================================================
 
@@ -189,7 +181,6 @@ jobs:
       # ======================================================
       # 13) Master System Audit
       #
-      # آخر مرحلة في السلسلة
       # READ ONLY
       # ======================================================
 
@@ -198,3 +189,14 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python system_audit_engine.py
+
+
+      # ======================================================
+      # 14) Valuation (للعرض فقط، لا يغير القرار)
+      # ======================================================
+
+      - name: Run Valuation Engine
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python valuation_engine.py
