@@ -12,7 +12,6 @@ import io
 import json
 import os
 import sys
-import time
 import zlib
 from pathlib import Path
 
@@ -22,7 +21,6 @@ os.environ.update(SUPABASE_URL="http://memory", SUPABASE_SECRET_KEY="memory")
 
 import supabase  # noqa: E402
 
-import statement_sources as src  # noqa: E402
 from fakes import FakeSupabase, stock  # noqa: E402
 from measure_score import adjusted_closes  # noqa: E402
 
@@ -46,31 +44,12 @@ def universe():
     return [(f"{code}.SR", model) for codes, model in groups for code in codes.split()]
 
 
-def show_labels(symbol):
-    """أسماء بنود صفحتي الميزانية والنسب، لاكتشاف ما لا نقرؤه."""
-
-    for page in ("financials/balance-sheet/", "financials/ratios/"):
-        src.PAGES["probe"] = page
-        parser = src.TableParser()
-        try:
-            parser.feed(src.fetch_page(symbol, "probe", "3M"))
-        except Exception as error:
-            print(f"@@PROBE {symbol} {page} {error}")
-            continue
-        rows = [row[:4] for table in parser.tables for row in table if row]
-        print(f"@@PROBE {symbol} {page} {json.dumps(rows, ensure_ascii=False)}")
-        time.sleep(1)
-
-
 def main(argument):
     shard, count = map(int, argument.split("/"))
     import financial_data
 
     chosen = universe()[shard::count]
     this_month = datetime.date.today().isoformat()[:7]
-    if shard == 0:
-        for symbol in ("1150.SR", "1120.SR", "8010.SR", "8210.SR"):
-            show_labels(symbol)
 
     for symbol, model in chosen:
         db = FakeSupabase([stock(1, symbol, model)])
