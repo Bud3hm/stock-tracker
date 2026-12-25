@@ -200,3 +200,26 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python valuation_engine.py
+
+
+      # ======================================================
+      # 15) Arabic News (فشلها لا يمنع التقرير)
+      # ======================================================
+
+      - name: Run Arabic News
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python arabic_news.py
+
+
+      # ======================================================
+      # 16) Daily Report (يظهر في صفحة التشغيل)
+      # ======================================================
+
+      - name: Write Daily Report
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python daily_report.py

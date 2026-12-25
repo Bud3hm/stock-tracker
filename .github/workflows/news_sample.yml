@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
   push:
     branches: ["claude/**"]
-    paths: ["tools/news_sample.py", ".github/workflows/news_sample.yml"]
+    paths: ["tools/news_sample.py", "arabic_news.py", ".github/workflows/news_sample.yml"]
 
 permissions:
   contents: read
@@ -18,5 +18,5 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -q requests
+      - run: pip install -q -r requirements.txt
       - run: python tools/news_sample.py
