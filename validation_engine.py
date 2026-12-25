@@ -14,7 +14,7 @@ from common import fetch_all
 #   لحالة التحول النهائية.
 # - استخدام Turning Engine Delta كمعلومة زخم فقط، وليس
 #   لإعادة تصنيف الحالة.
-# - دعم standard / bank / insurance / reit
+# - دعم standard / bank / insurance
 #
 # READ ONLY
 # لا يكتب أو يعدل أي بيانات.
@@ -61,7 +61,6 @@ MODEL_PREFIX = {
     "standard": "q_",
     "bank": "bank_q_",
     "insurance": "insurance_q_",
-    "reit": "reit_q_"
 }
 
 
@@ -69,7 +68,6 @@ MODEL_SIGNAL_NET = {
     "standard": "engine22_net_score",
     "bank": "bank_signal_net_score",
     "insurance": "insurance_signal_net_score",
-    "reit": "engine22_net_score"
 }
 
 
@@ -77,7 +75,6 @@ MODEL_SIGNAL_CONFIDENCE = {
     "standard": "engine22_confidence_score",
     "bank": "bank_signal_confidence_score",
     "insurance": "insurance_signal_confidence_score",
-    "reit": "engine22_confidence_score"
 }
 
 
@@ -1583,118 +1580,6 @@ def validate_insurance(
     )
 
 
-def validate_reit(
-    latest,
-    previous
-):
-
-    positives = []
-    risks = []
-    contradictions = []
-
-    revenue = safe_number(
-        latest.get(
-            "reit_q_revenue_growth_yoy"
-        )
-    )
-
-    operating_income = safe_number(
-        latest.get(
-            "reit_q_operating_income_growth_yoy"
-        )
-    )
-
-    net_income = safe_number(
-        latest.get(
-            "reit_q_net_income_growth_yoy"
-        )
-    )
-
-    debt_assets = safe_number(
-        latest.get(
-            "reit_q_debt_to_assets"
-        )
-    )
-
-    debt_growth = safe_number(
-        latest.get(
-            "reit_q_debt_growth_yoy"
-        )
-    )
-
-    cash_conversion = safe_number(
-        latest.get(
-            "reit_ttm_cash_conversion"
-        )
-    )
-
-    if (
-        revenue is not None
-        and revenue >= 8
-    ):
-
-        positives.append(
-            f"الإيرادات العقارية تنمو "
-            f"({signed_fmt(revenue)}%)"
-        )
-
-    if (
-        operating_income is not None
-        and operating_income >= 8
-    ):
-
-        positives.append(
-            f"الدخل التشغيلي يتحسن "
-            f"({signed_fmt(operating_income)}%)"
-        )
-
-    if (
-        cash_conversion is not None
-        and cash_conversion >= 1
-    ):
-
-        positives.append(
-            f"التدفقات تدعم الأرباح "
-            f"({fmt(cash_conversion)})"
-        )
-
-    if (
-        debt_assets is not None
-        and debt_assets >= 50
-    ):
-
-        risks.append(
-            f"المديونية مرتفعة إلى الأصول "
-            f"({fmt(debt_assets)}%)"
-        )
-
-    if (
-        debt_growth is not None
-        and debt_growth > 15
-    ):
-
-        risks.append(
-            f"الدين ينمو سريعًا "
-            f"({signed_fmt(debt_growth)}%)"
-        )
-
-    if (
-        revenue is not None
-        and revenue > 8
-        and net_income is not None
-        and net_income < 0
-    ):
-
-        contradictions.append(
-            "الإيرادات ترتفع لكن صافي الربح يتراجع"
-        )
-
-    return (
-        positives,
-        risks,
-        contradictions
-    )
-
 
 # ============================================================
 # Extreme / Base Effect Review
@@ -1767,20 +1652,6 @@ def extreme_growth_review(
             )
         ]
 
-    elif analysis_model == "reit":
-
-        checks = [
-            (
-                "reit_q_revenue_growth_yoy",
-                "إيرادات الريت",
-                "BASE_EFFECT_REVIEW"
-            ),
-            (
-                "reit_q_net_income_growth_yoy",
-                "صافي ربح الريت",
-                "BASE_EFFECT_REVIEW"
-            )
-        ]
 
     else:
 
@@ -1871,17 +1742,6 @@ def financial_input_watchlist(
             "insurance_ttm_cash_conversion"
         ]
 
-    if analysis_model == "reit":
-
-        return [
-            "reit_q_revenue_growth_yoy",
-            "reit_q_operating_income_growth_yoy",
-            "reit_q_net_income_growth_yoy",
-            "reit_q_operating_margin_change_yoy",
-            "reit_q_net_margin_change_yoy",
-            "reit_q_debt_to_assets",
-            "reit_ttm_cash_conversion"
-        ]
 
     return []
 
@@ -2425,14 +2285,6 @@ def validate_stock(stock):
             )
         )
 
-    elif analysis_model == "reit":
-
-        positives, risks, contradictions = (
-            validate_reit(
-                latest,
-                previous
-            )
-        )
 
     else:
 

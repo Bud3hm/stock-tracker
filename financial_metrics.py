@@ -1725,20 +1725,6 @@ def calculate_metrics_for_stock(stock):
             "saved_metrics": 0
         }
 
-    if model == "reit":
-
-        print(
-            "\n"
-            f"🏢 {company_name} | {symbol}\n"
-            "⏭️ تم تجاوز الحساب Standard.\n"
-            "السبب: REIT يحتاج REIT Metrics Engine متخصص.",
-            flush=True
-        )
-
-        return {
-            "status": "special_model_pending",
-            "saved_metrics": 0
-        }
 
     print(
         f"🔴 نموذج تحليل غير معروف: "

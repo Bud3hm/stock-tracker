@@ -36,7 +36,6 @@ from common import fetch_all
 # - التحقق من التناقض الحقيقي بين Turning State والدرجات.
 # - تدقيق Signal Layer حسب Analysis Model.
 # - إزالة MOMENTUM_BOUNDARY القديم المضلل.
-# - الاحتفاظ بمنطق LIMITED DATA للـ REIT.
 # ============================================================
 
 
@@ -89,8 +88,6 @@ MODEL_PREFIX = {
     "insurance":
         "insurance_q_",
 
-    "reit":
-        "reit_q_"
 }
 
 
@@ -109,8 +106,6 @@ MODEL_SIGNAL_PREFIX = {
     "insurance":
         "insurance_signal_",
 
-    "reit":
-        "engine22_"
 }
 
 
@@ -238,13 +233,6 @@ MODEL_REQUIRED_METRICS = {
         "insurance_q_equity_growth_yoy"
     ],
 
-    "reit": [
-
-        "reit_q_revenue_growth_yoy",
-        "reit_q_operating_income_growth_yoy",
-        "reit_q_net_income_growth_yoy",
-        "reit_q_debt_to_assets"
-    ]
 }
 
 
@@ -604,64 +592,6 @@ def detect_limited_data(
         {}
     )
 
-    if analysis_model == "reit":
-
-        if len(
-            model_periods
-        ) < 4:
-
-            return {
-
-                "limited":
-                    True,
-
-                "reason":
-                    (
-                        "REIT history limited: "
-                        f"{len(model_periods)} "
-                        "quarterly periods"
-                    )
-            }
-
-        yoy_reference = safe_number(
-            latest.get(
-                "reit_q_yoy_reference_available"
-            )
-        )
-
-        qoq_reference = safe_number(
-            latest.get(
-                "reit_q_qoq_reference_available"
-            )
-        )
-
-        if (
-            yoy_reference is not None
-            and yoy_reference <= 0
-        ):
-
-            return {
-
-                "limited":
-                    True,
-
-                "reason":
-                    "REIT YoY reference unavailable"
-            }
-
-        if (
-            qoq_reference is not None
-            and qoq_reference <= 0
-        ):
-
-            return {
-
-                "limited":
-                    True,
-
-                "reason":
-                    "REIT QoQ reference unavailable"
-            }
 
     return {
 
@@ -3248,7 +3178,7 @@ def print_final_summary(
 
     print(
         "✅ Specialized Signal Audit: "
-        "Standard / Bank / Insurance / REIT.",
+        "Standard / Bank / Insurance.",
         flush=True
     )
 

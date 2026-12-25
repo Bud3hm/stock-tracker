@@ -17,7 +17,7 @@ from common import (
 # الهدف:
 # - اكتشاف التحول المالي الحقيقي عبر عدة أرباع.
 # - التفريق بين Turning Point وبين استمرار القوة.
-# - دعم standard / bank / insurance / reit.
+# - دعم standard / bank / insurance.
 # - حساب Rolling History لكل فترة وليس أحدث فترة فقط.
 # - حفظ turning_engine_score لكل فترة مؤهلة.
 #
@@ -85,21 +85,18 @@ MODEL_PREFIX = {
     "standard": "q_",
     "bank": "bank_q_",
     "insurance": "insurance_q_",
-    "reit": "reit_q_"
 }
 
 MODEL_CONFIDENCE_METRIC = {
     "standard": "data_confidence_score",
     "bank": "bank_data_confidence_score",
     "insurance": "insurance_data_confidence_score",
-    "reit": "reit_data_confidence_score"
 }
 
 MODEL_SIGNAL_PREFIX = {
     "standard": "engine22_",
     "bank": "bank_signal_",
     "insurance": "insurance_signal_",
-    "reit": "engine22_"
 }
 
 STATE_CODE = {
@@ -1172,118 +1169,6 @@ def evaluate_insurance(history):
     return signals, reasons
 
 
-# ============================================================
-# REIT Model
-# ============================================================
-
-def evaluate_reit(history):
-
-    signals = new_signals()
-    reasons = []
-
-    evaluate_growth_metric(
-        history,
-        "reit_q_revenue_growth_yoy",
-        "إيرادات الريت",
-        signals,
-        reasons,
-        1.0
-    )
-
-    evaluate_growth_metric(
-        history,
-        "reit_q_operating_income_growth_yoy",
-        "الدخل التشغيلي",
-        signals,
-        reasons,
-        1.15
-    )
-
-    evaluate_growth_metric(
-        history,
-        "reit_q_net_income_growth_yoy",
-        "صافي الربح",
-        signals,
-        reasons,
-        0.90
-    )
-
-    evaluate_margin_metric(
-        history,
-        "reit_q_operating_margin_change_yoy",
-        "الهامش التشغيلي",
-        signals,
-        reasons,
-        1.0
-    )
-
-    evaluate_margin_metric(
-        history,
-        "reit_q_net_margin_change_yoy",
-        "هامش صافي الربح",
-        signals,
-        reasons,
-        0.80
-    )
-
-    latest = history[-1]
-
-    debt_assets = safe_number(
-        latest.get("reit_q_debt_to_assets")
-    )
-
-    if debt_assets is not None:
-
-        if debt_assets <= 35:
-
-            add_signal(
-                signals,
-                reasons,
-                "balance",
-                5,
-                "المديونية إلى الأصول مقبولة"
-            )
-
-        elif debt_assets >= 50:
-
-            add_signal(
-                signals,
-                reasons,
-                "deterioration",
-                -6,
-                "المديونية إلى الأصول مرتفعة"
-            )
-
-    cash_conversion = safe_number(
-        latest.get(
-            "reit_ttm_cash_conversion"
-        )
-    )
-
-    if cash_conversion is not None:
-
-        if cash_conversion >= 1:
-
-            add_signal(
-                signals,
-                reasons,
-                "cash",
-                5,
-                "التدفقات تدعم الأرباح"
-            )
-
-        elif cash_conversion < 0.60:
-
-            add_signal(
-                signals,
-                reasons,
-                "deterioration",
-                -5,
-                "جودة التدفقات ضعيفة"
-            )
-
-    return signals, reasons
-
 
 # ============================================================
 # Model Router
@@ -1303,8 +1188,6 @@ def evaluate_model(
     if analysis_model == "insurance":
         return evaluate_insurance(history)
 
-    if analysis_model == "reit":
-        return evaluate_reit(history)
 
     return None, None
 
@@ -1641,17 +1524,6 @@ def model_watchlist(
             "insurance_ttm_cash_conversion"
         ]
 
-    if analysis_model == "reit":
-
-        return [
-            "reit_q_revenue_growth_yoy",
-            "reit_q_operating_income_growth_yoy",
-            "reit_q_net_income_growth_yoy",
-            "reit_q_operating_margin_change_yoy",
-            "reit_q_net_margin_change_yoy",
-            "reit_q_debt_to_assets",
-            "reit_ttm_cash_conversion"
-        ]
 
     return []
 

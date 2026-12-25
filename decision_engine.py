@@ -39,7 +39,6 @@ MODEL_PREFIX = {
     "standard": "q_",
     "bank": "bank_q_",
     "insurance": "insurance_q_",
-    "reit": "reit_q_"
 }
 
 
