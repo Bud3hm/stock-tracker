@@ -110,7 +110,11 @@ def score_at(job):
     freeze_clock(entry_month(quarter))
     with contextlib.redirect_stdout(io.StringIO()):
         for name, function in STAGES:
-            getattr(importlib.import_module(name), function)()
+            try:
+                getattr(importlib.import_module(name), function)()
+            except SystemExit as stop:
+                # يقتل العامل بصمت ويعلّق المجمع إلى الأبد
+                raise RuntimeError(f"{name} توقف عند {quarter}") from stop
     symbols = {s["id"]: s["symbol"] for s in stocks}
     return quarter, {
         symbols[r["stock_id"]]: float(r["metric_value"])

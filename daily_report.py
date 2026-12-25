@@ -102,6 +102,8 @@ def signal_text(evidence):
     proven = result["low"] > 50
     return percent_range(result), (
         ("أفضل من الصدفة في قياس تجريبي" if proven else "لم يثبت أنه أفضل من الصدفة (50%)")
+        + (f". على {evidence['companies']} شركة لم تُضبط عليها الدرجة"
+           if evidence.get("sample") == "out_of_sample" else "")
         + f". {result['dates']} فترة حتى {result['to']}")
 
 
@@ -132,7 +134,7 @@ def confidence_lines(companies, trust, evidence, forward):
     lines.append(f"| الإشارة | {value} | صواب ترتيب الأفضل بعد 3 أشهر. {meaning} |")
     ranges = sum(v.get("valuation_fair_status") == 0 for _, _, v in companies)
     lines.append(f"| التقييم | {ranges} من {len(companies)} | شركات لها نطاق قيمة تتفق عليه "
-                 "طريقتان. دقة النطاق نفسه غير مقاسة |")
+                 "طريقتان. لم يثبت أن النطاق يتنبأ بالسعر |")
     lines.append("| التوصية | غير معتمدة | لا يصدر النظام توصية شراء أو بيع |")
 
     if forward is None:
