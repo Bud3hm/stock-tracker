@@ -2022,6 +2022,16 @@ def analyze_stock(stock):
     )
 
 
+    # نقطة التحول تقيس التغير، فربع واحد لا يكفي: متوسط آخر ربعين
+    if (
+        latest_scores["turning_engine"] is not None
+        and previous_scores["turning_engine"] is not None
+    ):
+        latest_scores["turning_engine"] = (
+            latest_scores["turning_engine"]
+            + previous_scores["turning_engine"]
+        ) / 2
+
     (
         decision_score,
         reliability_score,

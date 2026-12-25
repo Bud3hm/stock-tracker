@@ -981,6 +981,41 @@ def calculate_quarter_metrics(
 # حساب TTM
 # ============================================================
 
+def trailing_year_sum(quarter_dates, quarterly, index, metric):
+    """مجموع 4 أرباع متتالية تنتهي عند index، أو None إذا نقص أي منها."""
+
+    if index < 3:
+        return None
+
+    dates = quarter_dates[index - 3:index + 1]
+
+    if len(consecutive_tail(dates)) < 4:
+        return None
+
+    return sum_if_complete([
+        value(quarterly[date], metric)
+        for date in dates
+    ])
+
+
+def trailing_year_growth(quarter_dates, quarterly, index, metric):
+    """
+    نمو آخر 12 شهرًا عن الـ12 شهرًا التي قبلها.
+    التدفق النقدي لربع واحد يقفز مئات النقاط بسبب توقيت التحصيل.
+    """
+
+    if (
+        index < 7
+        or len(consecutive_tail(quarter_dates[index - 7:index + 1])) < 8
+    ):
+        return None
+
+    return growth_rate(
+        trailing_year_sum(quarter_dates, quarterly, index, metric),
+        trailing_year_sum(quarter_dates, quarterly, index - 4, metric)
+    )
+
+
 def calculate_ttm_metrics(
     quarter_dates,
     quarterly,
@@ -1108,6 +1143,22 @@ def calculate_ttm_metrics(
 
         "ttm_capex":
             ttm_capex,
+
+        "ttm_ocf_growth_yoy":
+            trailing_year_growth(
+                quarter_dates,
+                quarterly,
+                index,
+                "quarterlyOperatingCashFlow"
+            ),
+
+        "ttm_fcf_growth_yoy":
+            trailing_year_growth(
+                quarter_dates,
+                quarterly,
+                index,
+                "quarterlyFreeCashFlow"
+            ),
 
         "ttm_gross_margin":
             pct(

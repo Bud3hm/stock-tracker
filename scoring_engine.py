@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 from supabase import create_client
 
 from common import (
+    smoothed_cash,
     fetch_all,
     finish_run
 )
@@ -560,7 +561,8 @@ def score_standard(metrics):
         ),
         (
             score_growth(
-                metrics.get(
+                smoothed_cash(
+                    metrics,
                     "q_ocf_growth_yoy"
                 )
             ),
@@ -568,7 +570,8 @@ def score_standard(metrics):
         ),
         (
             score_growth(
-                metrics.get(
+                smoothed_cash(
+                    metrics,
                     "q_fcf_growth_yoy"
                 )
             ),
@@ -603,7 +606,8 @@ def score_standard(metrics):
         ),
         (
             score_cash_conversion(
-                metrics.get(
+                smoothed_cash(
+                    metrics,
                     "q_cash_conversion"
                 )
             ),
@@ -614,7 +618,8 @@ def score_standard(metrics):
     cash = weighted_average([
         (
             score_cash_conversion(
-                metrics.get(
+                smoothed_cash(
+                    metrics,
                     "q_cash_conversion"
                 )
             ),
@@ -622,7 +627,8 @@ def score_standard(metrics):
         ),
         (
             score_growth(
-                metrics.get(
+                smoothed_cash(
+                    metrics,
                     "q_ocf_growth_yoy"
                 )
             ),
@@ -630,7 +636,8 @@ def score_standard(metrics):
         ),
         (
             score_growth(
-                metrics.get(
+                smoothed_cash(
+                    metrics,
                     "q_fcf_growth_yoy"
                 )
             ),
