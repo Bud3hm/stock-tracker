@@ -10,6 +10,9 @@ from datetime import datetime, timedelta, timezone
 from supabase import create_client
 
 from common import fetch_all
+from confidence import (
+    QUARTERS, data_confidence, load_evidence, missing_needs, model_coverage)
+from forward_test import HORIZON_DAYS, forward_summary
 
 supabase = create_client(
     os.environ["SUPABASE_URL"],
@@ -58,6 +61,76 @@ def latest_metrics(stock_id):
     }
 
 
+def data_trust(stock):
+    """نسبة الأرقام المؤكدة، أو None إن غاب سجل المقارنة."""
+
+    rows = fetch_all(
+        lambda: supabase.table("statement_checks")
+        .select("item,period_end,period_type,value,status,yahoo_value,stockanalysis_value")
+        .eq("stock_id", stock["id"]).eq("period_type", "3M"),
+        ("period_end", "item"))
+    return data_confidence(rows, stock.get("analysis_model") or "standard")
+
+
+def percent_range(result):
+    text = number(result["accuracy"], 0, "%")
+    if result.get("low") is None:
+        return text
+    return f"{text} (المجال {number(result['low'])} إلى {number(result['high'])}%)"
+
+
+def signal_text(evidence):
+    """هل ثبت أن ترتيب الدرجة أفضل من الصدفة؟"""
+
+    result = ((evidence or {}).get("horizons") or {}).get("3")
+    if not result:
+        return "غير مقاس", "لا يوجد قياس محفوظ"
+    proven = result["low"] > 50
+    return percent_range(result), (
+        ("أفضل من الصدفة في قياس تجريبي" if proven else "لم يثبت أنه أفضل من الصدفة (50%)")
+        + f". {result['dates']} فترة حتى {result['to']}")
+
+
+def confidence_lines(companies, trust, evidence, forward):
+    """المستويات الخمسة منفصلة، بلا متوسط يجمعها."""
+
+    known = [t for t in trust.values() if t]
+    lines = ["", "### نسب الثقة", "", "| المستوى | النسبة | المعنى |", "|---|---|---|"]
+    if known:
+        average = sum(t.verified for t in known) / len(known)
+        compared, agreed = (sum(t.compared for t in known), sum(t.agreed for t in known))
+        lines.append(f"| البيانات: تطابق المصدرين | "
+                     f"{number(100 * agreed / compared if compared else None, 0, '%')} "
+                     f"| حيث يتوفر المصدران معًا ({agreed} من {compared} رقمًا) |")
+        lines.append(f"| البيانات: أرقام مؤكدة | {number(average, 0, '%')} "
+                     f"| أكدها مصدران من كل الأرقام الأساسية، آخر {QUARTERS} أرباع. "
+                     "الباقي أغلبه من مصدر واحد، وليس خطأ مثبتًا |")
+    else:
+        lines.append("| البيانات | غير مقاس | سجل مقارنة المصادر غير متاح |")
+
+    titles = {"standard": "الشركات العادية", "bank": "البنوك", "insurance": "التأمين"}
+    for model in sorted({s.get("analysis_model") or "standard" for s, _, _ in companies},
+                        key=list(titles).index):
+        lines.append(f"| النموذج: {titles[model]} | {number(model_coverage(model), 0, '%')} "
+                     f"| اكتمال البنود. الناقص: {'، '.join(missing_needs(model))} |")
+
+    value, meaning = signal_text(evidence)
+    lines.append(f"| الإشارة | {value} | صواب ترتيب الأفضل بعد 3 أشهر. {meaning} |")
+    lines.append("| التقييم | غير مقاس | مكررات للعرض، بلا سيناريوهات ولا حساسية |")
+    lines.append("| التوصية | غير معتمدة | لا يصدر النظام توصية شراء أو بيع |")
+
+    if forward is None:
+        lines += ["", "الاختبار الفعلي: لم يبدأ، ينقصه جدول `score_snapshots`."]
+    elif forward["accuracy"] is None:
+        lines += ["", f"الاختبار الفعلي: {forward['days']} يوم مسجل"
+                  + (f" منذ {forward['since']}" if forward["since"] else "")
+                  + f". أول نتيجة بعد {HORIZON_DAYS} يومًا."]
+    else:
+        lines += ["", f"الاختبار الفعلي: صواب الترتيب {percent_range(forward)} "
+                  f"من {forward['dates']} تاريخ بدء منذ {forward['since']}."]
+    return lines
+
+
 def recent_news(since):
     rows = fetch_all(
         lambda: supabase.table("company_news")
@@ -97,8 +170,10 @@ def notes(values):
     return "، ".join(found)
 
 
-def build_report(companies, news, now):
-    """companies: [(stock, period, values)]"""
+def build_report(companies, news, now, trust=None, evidence=None, forward=None):
+    """companies: [(stock, period, values)]، trust: {stock_id: DataTrust}"""
+
+    trust = trust or {}
 
     ranked = sorted(
         (c for c in companies if "decision_score" in c[2]),
@@ -108,10 +183,11 @@ def build_report(companies, news, now):
         '<div dir="rtl">', "",
         f"## تقرير الأسهم — {now + timedelta(hours=3):%Y-%m-%d %H:%M} بتوقيت الرياض", "",
         "| # | الشركة | الدرجة | الفرصة | المخاطر | السعر | مكرر الربح "
-        "| أغلى من تاريخها | القوائم حتى | ملاحظة |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| أغلى من تاريخها | القوائم حتى | أرقام مؤكدة | آخر ربع مؤكد | ملاحظة |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for rank, (stock, period, v) in enumerate(ranked, 1):
+        checked = trust.get(stock["id"])
         lines.append(
             f"| {rank} | {cell(stock['company_name'])} ({stock['symbol'][:4]}) "
             f"| **{number(v['decision_score'])}** "
@@ -120,12 +196,14 @@ def build_report(companies, news, now):
             f"| {number(v.get('valuation_price'), 2)} "
             f"| {number(v.get('valuation_pe'), 1)} "
             f"| {number(v.get('valuation_pe_percentile'), 0, '%')} "
-            f"| {period} | {notes(v)} |")
+            f"| {period} | {number(checked and checked.verified, 0, '%')} "
+            f"| {number(checked and checked.latest_verified, 0, '%')} | {notes(v)} |")
 
     missing = [cell(s["company_name"]) for s, _, v in companies if "decision_score" not in v]
     if missing:
         lines += ["", f"بلا درجة: {'، '.join(missing)}"]
 
+    lines += confidence_lines(companies, trust, evidence, forward)
     lines += ["", f"### أحداث آخر {NEWS_DAYS} يومًا", ""]
     if news is None:
         lines.append("تعذر قراءة الأخبار.")
@@ -152,7 +230,7 @@ def build_report(companies, news, now):
 def run_daily_report():
     now = datetime.now(timezone.utc)
     stocks = (
-        supabase.table("stocks").select("id,symbol,company_name")
+        supabase.table("stocks").select("id,symbol,company_name,analysis_model")
         .eq("is_active", True).order("id").execute().data or []
     )
     companies = [(stock, *latest_metrics(stock["id"])) for stock in stocks]
@@ -162,7 +240,16 @@ def run_daily_report():
         print(f"::warning::تعذرت قراءة company_news: {error}", flush=True)
         news = None
 
-    report = build_report(companies, news, now)
+    trust = {}
+    for stock in stocks:
+        try:
+            trust[stock["id"]] = data_trust(stock)
+        except Exception as error:
+            print(f"::warning::تعذرت قراءة statement_checks: {error}", flush=True)
+            break
+
+    report = build_report(
+        companies, news, now, trust, load_evidence(), forward_summary())
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as file:

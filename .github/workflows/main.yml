@@ -215,7 +215,19 @@ jobs:
 
 
       # ======================================================
-      # 16) Daily Report (يظهر في صفحة التشغيل)
+      # 16) Forward Test (سجل للقياس، لا يغير الدرجة)
+      # ======================================================
+
+      - name: Record Forward Test
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python forward_test.py
+
+
+      # ======================================================
+      # 17) Daily Report (يظهر في صفحة التشغيل)
       # ======================================================
 
       - name: Write Daily Report

@@ -1,0 +1,45 @@
+{
+  "measured_at": "2026-12-25",
+  "metric": "decision_score",
+  "companies": 21,
+  "status": "experimental",
+  "horizons": {
+    "3": {
+      "accuracy": 54.1,
+      "low": 47.1,
+      "high": 61.2,
+      "dates": 19,
+      "from": "2021-12-31",
+      "to": "2026-06-30"
+    },
+    "6": {
+      "accuracy": 53.3,
+      "low": 46.5,
+      "high": 60.8,
+      "dates": 18,
+      "from": "2021-12-31",
+      "to": "2026-03-31"
+    },
+    "12": {
+      "accuracy": 52.2,
+      "low": 44.5,
+      "high": 60.4,
+      "dates": 16,
+      "from": "2021-12-31",
+      "to": "2025-09-30"
+    }
+  },
+  "top5_vs_sample_3m": {
+    "periods": 19,
+    "mean_excess_percent": 1.69,
+    "periods_ahead": 11,
+    "max_drawdown_percent": -18.3
+  },
+  "limits": [
+    "restated values",
+    "estimated availability dates",
+    "survivorship",
+    "engines tuned on same period",
+    "benchmark is sample average, not TASI"
+  ]
+}
