@@ -44,6 +44,15 @@ PAGE_LABELS = {
         "NetIncome": ["net income", "net income to common"],
         "BasicEPS": ["eps (basic)"],
         "DilutedEPS": ["eps (diluted)"],
+        # بنوك
+        "NetInterestIncome": ["net interest income"],
+        "RevenueBeforeProvisions": ["revenues before loan losses"],
+        "NonInterestExpense": ["total non-interest expense"],
+        # تأمين
+        "PremiumRevenue": ["premiums & annuity revenue"],
+        "PolicyBenefits": ["policy benefits"],
+        "PolicyAcquisitionCosts": ["policy acquisition & underwriting costs"],
+        "SellingGeneralAdministrative": ["selling, general & administrative"],
     },
     "balance_sheet": {
         "TotalAssets": ["total assets"],
@@ -60,6 +69,11 @@ PAGE_LABELS = {
         "RetainedEarnings": ["retained earnings"],
         "TotalEquity": ["shareholders' equity", "total equity"],
         "MinorityInterest": ["minority interest"],
+        "SharesOutstanding": ["total common shares outstanding"],
+        "GrossLoans": ["gross loans"],
+        "LoanLossAllowance": ["allowance for loan losses"],
+        "TotalDeposits": ["total deposits"],
+        "InsuranceLiabilities": ["insurance & annuity liabilities"],
     },
     # صافي الربح يتكرر في هذه الصفحة بتعريف مختلف، فلا يُقرأ منها
     "cash_flow": {

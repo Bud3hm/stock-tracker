@@ -53,3 +53,10 @@ def test_only_known_values_are_saved(engine):
     engine.save_valuation(1, period, values)
     saved = engine.supabase.metrics(1, period)
     assert "valuation_pe" not in saved and saved["valuation_earnings_yield"] < 0
+
+
+def test_published_shares_win_unless_they_contradict_earnings(engine):
+    published = {**data(), "quarterlySharesOutstanding": {"2026-09-30": 104.0}}
+    assert engine.estimate_shares(published) == 104
+    published["quarterlySharesOutstanding"] = {"2026-09-30": 1040.0}
+    assert engine.estimate_shares(published) == pytest.approx(100)
