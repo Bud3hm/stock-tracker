@@ -1,0 +1,206 @@
+"""
+التقييم السعري: مكرر الربح، مكرر القيمة الدفترية، وموقع مكرر الربح من تاريخ الشركة.
+
+للعرض فقط: لا يدخل في درجة القرار. يُحفظ في financial_metrics بأسماء valuation_*.
+"""
+
+import os
+import statistics
+import time
+from datetime import date, datetime, timedelta, timezone
+
+import requests
+from supabase import create_client
+
+from common import consecutive_tail, fetch_all, finish_run
+
+supabase = create_client(
+    os.environ["SUPABASE_URL"],
+    os.environ.get("SUPABASE_SECRET_KEY") or os.environ["SUPABASE_KEY"],
+)
+
+CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}"
+MIN_EPS = 0.10            # EPS بمنزلتين: تحت ذلك خطأ التقريب كبير
+SHARES_TOLERANCE = 0.15   # أبعد من هذا: تغير رأس المال بعد آخر سنة
+REPORT_DELAY = timedelta(days=60)
+MIN_HISTORY = 24          # أشهر
+STALE_DAYS = 15
+
+
+def get_statements(stock_id):
+    """{(سنوي/ربعي، البند): {تاريخ: قيمة}}"""
+
+    rows = fetch_all(
+        lambda: supabase.table("financial_statements")
+        .select("metric,period_end,period_type,value")
+        .eq("stock_id", stock_id),
+        ("period_end", "metric", "period_type"),
+    )
+    data = {}
+    for row in rows:
+        if row["value"] is not None:
+            data.setdefault(row["metric"], {})[row["period_end"][:10]] = float(row["value"])
+    return data
+
+
+def get_prices(symbol):
+    """(آخر سعر، تاريخه، [(تاريخ، إغلاق شهري)])"""
+
+    for attempt in range(3):
+        response = requests.get(
+            CHART_URL.format(symbol),
+            params={"range": "5y", "interval": "1mo"},
+            headers={"User-Agent": "Mozilla/5.0"},
+            timeout=20,
+        )
+        if response.status_code == 200:
+            break
+        time.sleep(2 * (attempt + 1))
+    response.raise_for_status()
+
+    result = response.json()["chart"]["result"][0]
+    meta = result["meta"]
+    if meta.get("symbol", symbol) != symbol:
+        raise ValueError(f"Yahoo أعاد رمزًا آخر: {meta['symbol']}")
+
+    def day(stamp):
+        return datetime.fromtimestamp(stamp + 3 * 3600, timezone.utc).date()
+
+    closes = [
+        (day(stamp), close)
+        for stamp, close in zip(
+            result["timestamp"], result["indicators"]["quote"][0]["close"])
+        if close
+    ]
+    return meta["regularMarketPrice"], day(meta["regularMarketTime"]), closes
+
+
+def estimate_shares(data):
+    """عدد الأسهم = الربح ÷ ربحية السهم. السنوي أدق، والأرباع تكشف تغير رأس المال."""
+
+    def ratios(prefix, count):
+        eps = data.get(f"{prefix}DilutedEPS", {})
+        income = data.get(f"{prefix}NetIncome", {})
+        return [
+            income[p] / eps[p]
+            for p in sorted(set(eps) & set(income))[-count:]
+            if abs(eps[p]) >= MIN_EPS and income[p] / eps[p] > 0
+        ]
+
+    annual, quarters = ratios("annual", 1), ratios("quarterly", 3)
+    recent = statistics.median(quarters) if len(quarters) >= 2 else None
+
+    if annual and (recent is None or abs(recent / annual[0] - 1) <= SHARES_TOLERANCE):
+        return annual[0]
+    return recent
+
+
+def trailing_income(data, as_of):
+    """ربح آخر 4 أرباع متتالية منتهية في as_of أو قبله، مع تاريخ آخرها."""
+
+    income = data.get("quarterlyNetIncome", {})
+    periods = [p for p in sorted(income) if p <= as_of.isoformat()][-4:]
+    if len(periods) < 4 or len(consecutive_tail(periods)) < 4:
+        return None, None
+    return sum(income[p] for p in periods), periods[-1]
+
+
+def calculate_valuation(data, price, closes, today):
+    shares = estimate_shares(data)
+    income, period = trailing_income(data, today)
+    if shares is None or income is None:
+        return None, None
+
+    market_cap = price * shares
+    equity = data.get("quarterlyStockholdersEquity", {}).get(period)
+    values = {
+        "valuation_price": price,
+        "valuation_shares_estimate": shares,
+        "valuation_market_cap": market_cap,
+        "valuation_earnings_yield": income / market_cap * 100,
+        # خسارة أو حقوق سالبة: المكرر بلا معنى، ولا يُعرض كرقم "رخيص"
+        "valuation_pe": market_cap / income if income > 0 else None,
+        "valuation_pb": market_cap / equity if equity and equity > 0 else None,
+        "valuation_pe_percentile": None,
+    }
+
+    history = []
+    for day, close in closes:
+        past, _ = trailing_income(data, day - REPORT_DELAY)
+        if past and past > 0:
+            history.append(close * shares / past)
+    if values["valuation_pe"] and len(history) >= MIN_HISTORY:
+        values["valuation_pe_percentile"] = (
+            sum(pe < values["valuation_pe"] for pe in history) / len(history) * 100)
+
+    return values, period
+
+
+def save_valuation(stock_id, period, values):
+    # غياب valuation_pe مع عائد أرباح سالب يعني خسارة
+    now = datetime.now(timezone.utc).isoformat()
+    supabase.table("financial_metrics").upsert(
+        [
+            {
+                "stock_id": stock_id,
+                "calculated_at": now,
+                "metric_name": name,
+                "metric_value": value,
+                "period_end": period,
+            }
+            for name, value in values.items()
+            if value is not None
+        ],
+        on_conflict="stock_id,metric_name,period_end",
+    ).execute()
+
+
+def show(value, suffix=""):
+    return "غير متاح" if value is None else f"{value:.1f}{suffix}"
+
+
+def analyze(stock, today):
+    symbol = stock["symbol"]
+    price, price_day, closes = get_prices(symbol)
+    if (today - price_day).days > STALE_DAYS:
+        raise ValueError(f"آخر سعر قديم: {price_day}")
+
+    values, period = calculate_valuation(
+        get_statements(stock["id"]), price, closes, today)
+    if values is None:
+        print(f"⚪ {symbol} | لا تكفي البيانات لحساب المكررات", flush=True)
+        return "skipped"
+
+    save_valuation(stock["id"], period, values)
+    print(
+        f"💰 {symbol} | السعر={price:.2f} ({price_day}) | "
+        f"مكرر الربح={show(values['valuation_pe'])} | "
+        f"القيمة الدفترية={show(values['valuation_pb'])} | "
+        f"أغلى من {show(values['valuation_pe_percentile'], '%')} من تاريخها | "
+        f"أرباح حتى {period}",
+        flush=True,
+    )
+    return "success"
+
+
+def run_valuation_engine():
+    stocks = (
+        supabase.table("stocks").select("id,symbol")
+        .eq("is_active", True).order("id").execute().data or []
+    )
+    today = date.today()
+    results = []
+    for stock in stocks:
+        try:
+            status = analyze(stock, today)
+        except Exception as error:
+            status = "error"
+            print(f"🔴 {stock['symbol']} | {type(error).__name__}: {error}", flush=True)
+        results.append({"symbol": stock["symbol"], "status": status})
+        time.sleep(0.3)
+    finish_run("valuation_engine", results)
+    return results
+
+
+if __name__ == "__main__":
+    run_valuation_engine()
