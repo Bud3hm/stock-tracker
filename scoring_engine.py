@@ -1095,14 +1095,6 @@ def calculate_final_scores(
         or 0.0
     )
 
-    data_gate_passed = (
-        safe_number(
-            components.get(
-                "data_gate_passed"
-            )
-        )
-        or 0.0
-    )
 
 
     available_components = (
@@ -1112,9 +1104,6 @@ def calculate_final_scores(
     )
 
 
-    # ========================================================
-    # Safety Gate
-    # ========================================================
 
 
 
@@ -1577,9 +1566,6 @@ def score_stock_history(stock):
         }
 
 
-    latest = history[
-        -1
-    ]
 
 
     status = (
