@@ -10,7 +10,7 @@ import random
 from collections import namedtuple
 from pathlib import Path
 
-from statement_reconciler import CORE_ITEMS, REVIEW, close
+from statement_reconciler import CORE_ITEMS, close
 
 EVIDENCE_FILE = Path(__file__).with_name("score_evidence.json")
 QUARTERS = 8
@@ -34,7 +34,7 @@ MODEL_NEEDS = {
     },
 }
 
-DataTrust = namedtuple("DataTrust", "verified latest_verified latest_period disputed missing")
+DataTrust = namedtuple("DataTrust", "verified latest_verified latest_period compared agreed missing")
 
 
 def is_verified(row):
@@ -79,9 +79,16 @@ def data_confidence(checks, model):
     def share(keys):
         return 100 * sum(k in rows and is_verified(rows[k]) for k in keys) / len(keys)
 
+    # حيث يوجد المصدران معًا: كم مرة تطابقا؟ يفصل "مصدر وحيد" عن "خلاف"
+    both = [
+        close(float(rows[k]["yahoo_value"]), float(rows[k]["stockanalysis_value"]))
+        for k in wanted if k in rows
+        and rows[k].get("yahoo_value") is not None
+        and rows[k].get("stockanalysis_value") is not None]
+
     return DataTrust(
         share(wanted), share(newest), latest,
-        sum(k in rows and rows[k]["status"] in REVIEW for k in wanted),
+        len(both), sum(both),
         sum(k not in rows for k in wanted))
 
 

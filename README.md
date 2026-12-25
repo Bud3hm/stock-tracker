@@ -15,6 +15,9 @@
 | 6 | `data_quality_engine.py` | جودة البيانات |
 | 7 | `decision_engine.py` | القرار النهائي |
 | 8 | `validation_engine.py`، `system_audit_engine.py` | تدقيق للقراءة فقط |
+| 9 | `valuation_engine.py`، `arabic_news.py` | المكررات والأخبار، للعرض فقط |
+| 10 | `forward_test.py` | سجل الاختبار الفعلي: درجة اليوم وسعرها |
+| 11 | `daily_report.py` | التقرير اليومي ونسب الثقة (`confidence.py`) |
 
 `price_data.py` يعمل منفصلًا (`price.yml`) لكل الشركات المفعّلة، أو لسهم واحد
 عبر `TICKER_SYMBOL`. الأدوات المشتركة في `common.py`.
@@ -31,7 +34,7 @@ python -m pytest -q tests
 ## الإعداد
 
 - أسرار GitHub: `SUPABASE_URL` و`SUPABASE_SECRET_KEY`.
-- نفّذ `db/grants.sql` و`db/statement_checks.sql` مرة واحدة في Supabase.
+- نفّذ `db/grants.sql` و`db/statement_checks.sql` و`db/score_snapshots.sql` مرة واحدة في Supabase.
 - الجداول: `stocks`، `financial_statements`، `financial_metrics`،
   `price_history`، `company_news`.
 

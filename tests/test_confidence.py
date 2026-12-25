@@ -20,6 +20,7 @@ def test_verified_share_counts_missing_and_single_source_against():
 
     newest = [check(QUARTERS[0], i, "single", b=None) for i in BANK]
     trust = c.data_confidence(rows[len(BANK):] + newest, "bank")
+    assert (trust.compared, trust.agreed) == (35, 35)
     assert trust.latest_verified == 0 and trust.verified == pytest.approx(87.5)
 
     trust = c.data_confidence(rows[:-len(BANK)], "bank")
@@ -107,7 +108,7 @@ def test_report_keeps_the_five_levels_apart(load):
     text = load(db)("daily_report").run_daily_report()
     row = next(line for line in text.splitlines() if "(1001)" in line)
     assert row.count("100%") == 2
-    assert "| البيانات | 100%" in text
+    assert "أرقام مؤكدة | 100%" in text and "تطابق المصدرين | 100%" in text
     assert "| التقييم | غير مقاس" in text and "| التوصية | غير معتمدة" in text
     assert "أول نتيجة بعد 90 يومًا" in text
 

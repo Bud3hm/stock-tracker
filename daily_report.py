@@ -98,8 +98,13 @@ def confidence_lines(companies, trust, evidence, forward):
     lines = ["", "### نسب الثقة", "", "| المستوى | النسبة | المعنى |", "|---|---|---|"]
     if known:
         average = sum(t.verified for t in known) / len(known)
-        lines.append(f"| البيانات | {number(average, 0, '%')} | أرقام أساسية أكدها مصدران، "
-                     f"آخر {QUARTERS} أرباع، {len(known)} شركة |")
+        compared, agreed = (sum(t.compared for t in known), sum(t.agreed for t in known))
+        lines.append(f"| البيانات: تطابق المصدرين | "
+                     f"{number(100 * agreed / compared if compared else None, 0, '%')} "
+                     f"| حيث يتوفر المصدران معًا ({agreed} من {compared} رقمًا) |")
+        lines.append(f"| البيانات: أرقام مؤكدة | {number(average, 0, '%')} "
+                     f"| أكدها مصدران من كل الأرقام الأساسية، آخر {QUARTERS} أرباع. "
+                     "الباقي أغلبه من مصدر واحد، وليس خطأ مثبتًا |")
     else:
         lines.append("| البيانات | غير مقاس | سجل مقارنة المصادر غير متاح |")
 
