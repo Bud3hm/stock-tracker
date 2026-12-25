@@ -60,3 +60,15 @@ def test_published_shares_win_unless_they_contradict_earnings(engine):
     assert engine.estimate_shares(published) == 104
     published["quarterlySharesOutstanding"] = {"2026-09-30": 1040.0}
     assert engine.estimate_shares(published) == pytest.approx(100)
+
+
+def test_perpetual_sukuk_do_not_belong_to_shareholders(engine):
+    raw = {**data(), "quarterlySharesOutstanding": dict.fromkeys(QUARTERS, 100.0),
+           "quarterlyBookValuePerShare": dict.fromkeys(QUARTERS, 7.0),
+           "quarterlyPreferredDividends": {QUARTERS[-1]: -20.0}}
+    values, _ = engine.calculate_valuation(
+        engine.common_shareholders_view(raw), 40.0, [], TODAY)
+    assert values["valuation_pb"] == pytest.approx(4000 / 700)
+    assert values["valuation_pe"] == pytest.approx(4000 / 380)
+    # بلا البنود الجديدة لا يتغير شيء
+    assert engine.common_shareholders_view(data()) == data()

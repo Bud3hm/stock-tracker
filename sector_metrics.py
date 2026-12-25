@@ -2,7 +2,7 @@
 مؤشرات خاصة بالبنوك والتأمين من بنود المصدر الثاني. حساب بحت.
 
 من مصدر واحد، ولا تدخل في الدرجة حتى يثبت أثرها. غير متاح هنا: القروض المتعثرة
-وكفاية رأس المال (بنوك) وهامش الملاءة (تأمين)، لأنها في الإفصاحات فقط.
+وكفاية رأس المال (بنوك) ونسبة المصاريف وهامش الملاءة (تأمين)، لأنها في الإفصاحات فقط.
 """
 
 
@@ -45,13 +45,10 @@ def bank_sector_metrics(current, year_ago):
 def insurance_sector_metrics(current, year_ago):
     now, before = getter(current), getter(year_ago)
     premiums, claims = now("PremiumRevenue"), now("PolicyBenefits")
-    costs = [now("PolicyAcquisitionCosts"), now("SellingGeneralAdministrative")]
-    expenses = None if None in costs else sum(costs)
-    total = None if claims is None or expenses is None else claims + expenses
     return {
+        # إجمالية قبل حصة معيدي التأمين. لا نسبة مصاريف ولا نسبة مجمعة: المصدر
+        # يسجل مصاريف السنة كلها في الربع الرابع، فتظهر نسبة مجمعة 136% وهمية
         "insurance_q_loss_ratio": ratio(claims, premiums),
-        "insurance_q_expense_ratio": ratio(expenses, premiums),
-        "insurance_q_combined_ratio": ratio(total, premiums),
         "insurance_q_reserves_to_equity": ratio(
             now("InsuranceLiabilities"), now("StockholdersEquity")),
         "insurance_q_premium_growth_yoy": growth(premiums, before("PremiumRevenue")),

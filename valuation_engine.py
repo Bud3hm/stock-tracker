@@ -13,7 +13,7 @@ import requests
 from supabase import create_client
 
 from common import consecutive_tail, fetch_all, finish_run
-from fair_value import estimate
+from fair_value import REASONS, estimate
 
 supabase = create_client(
     os.environ["SUPABASE_URL"],
@@ -26,6 +26,7 @@ SHARES_TOLERANCE = 0.15   # أبعد من هذا: تغير رأس المال ب�
 REPORT_DELAY = timedelta(days=60)
 MIN_HISTORY = 24          # أشهر
 STALE_DAYS = 15
+SOURCE_ROUNDING = 0.02
 # تُمسح إن لم يعد النطاق صالحًا، حتى لا يبقى نطاق قديم بجانب سعر جديد
 FAIR_NAMES = (
     "valuation_fair_low", "valuation_fair_base", "valuation_fair_high",
@@ -154,6 +155,26 @@ def calculate_valuation(data, price, closes, today):
     return values, period
 
 
+def common_shareholders_view(data):
+    """
+    الحقوق والربح لحملة الأسهم العادية. الصكوك الدائمة تظهر ضمن الحقوق وتوزيعاتها
+    لا تُخصم من الربح، فيبدو السهم أرخص مما هو (الإنماء: دفترية 12.8 لا 17.6).
+    """
+    equity = dict(data.get("quarterlyStockholdersEquity", {}))
+    income = dict(data.get("quarterlyNetIncome", {}))
+    shares = data.get("quarterlySharesOutstanding", {})
+
+    for period, book in data.get("quarterlyBookValuePerShare", {}).items():
+        if period in equity and period in shares:
+            common = book * shares[period]
+            if 0 < common < equity[period] * (1 - SOURCE_ROUNDING):
+                equity[period] = common
+    for period, paid in data.get("quarterlyPreferredDividends", {}).items():
+        if period in income:
+            income[period] -= abs(paid)
+    return {**data, "quarterlyStockholdersEquity": equity, "quarterlyNetIncome": income}
+
+
 def fair_range(data, model, closes, shares, period):
     """نطاق القيمة من مكررات الشركة نفسها ومن قيمتها الذاتية."""
 
@@ -197,7 +218,7 @@ def analyze(stock, today):
     if (today - price_day).days > STALE_DAYS:
         raise ValueError(f"آخر سعر قديم: {price_day}")
 
-    data = get_statements(stock["id"])
+    data = common_shareholders_view(get_statements(stock["id"]))
     values, period = calculate_valuation(data, price, closes, today)
     if values is None:
         print(f"⚪ {symbol} | لا تكفي البيانات لحساب المكررات", flush=True)
@@ -207,6 +228,7 @@ def analyze(stock, today):
         data, stock.get("analysis_model") or "standard", closes,
         values["valuation_shares_estimate"], period)
     values.update(fair.values or dict.fromkeys(FAIR_NAMES))
+    values["valuation_fair_status"] = fair.status
 
     save_valuation(stock["id"], period, values)
     print(
@@ -217,7 +239,7 @@ def analyze(stock, today):
         f"أرباح حتى {period} | "
         + (f"نطاق القيمة={show(values['valuation_fair_low'])}–"
            f"{show(values['valuation_fair_high'])}" if fair.values
-           else f"بلا نطاق: {'، '.join(fair.reasons)}"),
+           else f"بلا نطاق: {REASONS[fair.status]}"),
         flush=True,
     )
     return "success"

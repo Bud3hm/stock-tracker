@@ -20,7 +20,14 @@ ABNORMAL_INCOME = 2.0        # ربح السنة مقابل وسيط السنو�
 MAX_METHOD_GAP = 1.0         # الطريقتان أبعد من ضعف بعضهما: لا يُعرض نطاق
 SCENARIOS = ("low", "base", "high")
 
-FairValue = namedtuple("FairValue", "values reasons")
+# يُحفظ الرقم في valuation_fair_status. 0 = نطاق صالح. لا تُغيّر الأرقام القديمة
+REASONS = {
+    1: "أرباع ناقصة", 2: "خسارة", 3: "حقوق سالبة أو ناقصة", 4: "ربح استثنائي",
+    5: "أقل من 3 سنوات أرباح", 6: "عائد حقوق ضعيف", 7: "تدفق حر سالب أو تاريخ قصير",
+    8: "تاريخ المكررات قصير", 9: "الطريقتان متباعدتان",
+}
+
+FairValue = namedtuple("FairValue", "values status")
 
 
 def trailing_sums(series, count=4):
@@ -81,26 +88,23 @@ def from_multiples(history, amount):
 def estimate(data, model, shares, latest, pe_history, pb_history):
     """
     data: {"quarterlyNetIncome": {تاريخ: قيمة}} حتى تاريخ التقييم فقط.
-    يعيد FairValue(values أو None، أسباب عدم الصلاحية).
+    يعيد FairValue(values أو None، رقم السبب من REASONS).
     """
     income = yearly(trailing_sums(data.get("quarterlyNetIncome", {})), latest, 5)
     equity = data.get("quarterlyStockholdersEquity", {}).get(latest)
-    reasons = []
     if not income:
-        return FairValue(None, ["أرباع ناقصة"])
+        return FairValue(None, 1)
     if income[0] <= 0:
-        return FairValue(None, ["خسارة"])
+        return FairValue(None, 2)
     if not equity or equity <= 0:
-        return FairValue(None, ["حقوق سالبة أو ناقصة"])
-    if len(income) >= 3:
-        usual = median(income[1:])
-        if usual <= 0 or not 1 / ABNORMAL_INCOME <= income[0] / usual <= ABNORMAL_INCOME:
-            reasons.append("ربح استثنائي مقارنة بالسنوات السابقة")
-    else:
-        reasons.append("أقل من 3 سنوات أرباح")
-    if reasons:
-        return FairValue(None, reasons)
+        return FairValue(None, 3)
+    if len(income) < 3:
+        return FairValue(None, 5)
+    usual = median(income[1:])
+    if usual <= 0 or not 1 / ABNORMAL_INCOME <= income[0] / usual <= ABNORMAL_INCOME:
+        return FairValue(None, 4)
 
+    status = 8
     methods = {}
     if model in ("bank", "insurance"):
         roe = mean(income[:3]) / equity
@@ -115,7 +119,7 @@ def estimate(data, model, shares, latest, pe_history, pb_history):
         if roe > TERMINAL_GROWTH["high"] + 0.01:
             methods["intrinsic"] = {s: intrinsic(s) for s in SCENARIOS}
         else:
-            reasons.append("العائد على الحقوق أقل من النمو المفترض")
+            status = 6
     else:
         flows = yearly(trailing_sums(data.get("quarterlyFreeCashFlow", {})), latest, 3)
         pace = revenue_growth(data, latest)
@@ -130,15 +134,15 @@ def estimate(data, model, shares, latest, pe_history, pb_history):
         if len(flows) == 3 and mean(flows) > 0 and pace is not None:
             methods["intrinsic"] = {s: intrinsic(s) for s in SCENARIOS}
         else:
-            reasons.append("تدفق حر سالب أو تاريخ قصير")
+            status = 7
 
     if len(methods) < 2:
-        return FairValue(None, reasons or ["تاريخ المكررات قصير"])
+        return FairValue(None, status)
 
     first, second = methods["history"]["base"], methods["intrinsic"]["base"]
     gap = max(first, second) / min(first, second) - 1
     if gap > MAX_METHOD_GAP:
-        return FairValue(None, [f"الطريقتان متباعدتان ({gap:.0%})"])
+        return FairValue(None, 9)
 
     base = methods["intrinsic"]["base"]
     return FairValue({
@@ -147,4 +151,4 @@ def estimate(data, model, shares, latest, pe_history, pb_history):
         "valuation_method_gap": gap * 100,
         "valuation_sensitivity_rate": (intrinsic("base", rate=0.01) / base - 1) * 100,
         "valuation_sensitivity_growth": (intrinsic("base", growth=-0.01) / base - 1) * 100,
-    }, [])
+    }, 0)

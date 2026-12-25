@@ -109,7 +109,7 @@ def test_report_keeps_the_five_levels_apart(load):
     row = next(line for line in text.splitlines() if "(1001)" in line)
     assert row.count("100%") == 2
     assert "أرقام مؤكدة | 100%" in text and "تطابق المصدرين | 100%" in text
-    assert "| التقييم | غير مقاس" in text and "| التوصية | غير معتمدة" in text
+    assert "| التقييم | 0 من 12" in text and "| التوصية | غير معتمدة" in text
     assert "أول نتيجة بعد 90 يومًا" in text
 
 

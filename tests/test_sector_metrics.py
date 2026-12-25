@@ -21,19 +21,17 @@ def test_bank_ratios_by_hand():
 
 
 def test_insurance_ratios_by_hand():
-    now = q(PremiumRevenue=100, PolicyBenefits=80, PolicyAcquisitionCosts=5,
-            SellingGeneralAdministrative=8, InsuranceLiabilities=300, StockholdersEquity=100)
+    now = q(PremiumRevenue=100, PolicyBenefits=80,
+            InsuranceLiabilities=300, StockholdersEquity=100)
     result = insurance_sector_metrics(now, q(PremiumRevenue=80))
     assert result == pytest.approx({
-        "insurance_q_loss_ratio": 80, "insurance_q_expense_ratio": 13,
-        "insurance_q_combined_ratio": 93, "insurance_q_reserves_to_equity": 300,
+        "insurance_q_loss_ratio": 80, "insurance_q_reserves_to_equity": 300,
         "insurance_q_premium_growth_yoy": 25})
 
 
 def test_missing_items_stay_missing():
     assert set(bank_sector_metrics({}, None).values()) == {None}
-    assert insurance_sector_metrics(q(PremiumRevenue=100, PolicyBenefits=80), None)[
-        "insurance_q_combined_ratio"] is None
+    assert set(insurance_sector_metrics(q(PremiumRevenue=100), None).values()) == {None}
 
 
 def test_new_items_are_read_from_the_page():
