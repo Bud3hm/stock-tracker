@@ -18,6 +18,7 @@ class Query:
         self.db, self.table_name = db, table
         self.op, self.payload, self.conflict = "select", None, None
         self.columns, self.filters, self.orders = "*", [], []
+        self.ignore = False
         self.window = None
 
     def select(self, columns="*"):
@@ -32,8 +33,9 @@ class Query:
         self.op, self.payload = "update", payload
         return self
 
-    def upsert(self, payload, on_conflict=None):
+    def upsert(self, payload, on_conflict=None, ignore_duplicates=False):
         self.op, self.payload, self.conflict = "upsert", payload, on_conflict
+        self.ignore = ignore_duplicates
         return self
 
     def eq(self, column, value):
@@ -72,6 +74,8 @@ class Query:
                 if keys and key in seen:
                     raise ValueError("ON CONFLICT cannot affect row a second time")
                 seen.add(key)
+                if keys and key in index and self.ignore:
+                    continue
                 if keys and key in index:
                     index[key].update(record)
                 else:
