@@ -18,7 +18,7 @@ def test_points_need_score_and_trend():
     assert a.points({"score": None, "profit": 1, "trend": 1, "price": 1}) is None
     assert a.points({"score": 1, "profit": 1, "trend": None, "price": 1}) is None
     assert [a.level(p) for p in (4, 3, 2, 1, 0, -1, -2, -3)] == [
-        "strong", "strong", "good", "good", "neutral", "weak", "weak", "bad"]
+        "good", "good", "good", "good", "neutral", "weak", "weak", "bad"]
 
 
 def test_trend_against_ten_months():
@@ -43,7 +43,7 @@ def test_shipped_table_beats_market_beyond_chance():
     table = a.load_table()
     assert table["check"]["6"]["low"] > 0
     assert table["check"]["6"]["dates_better"] > table["check"]["6"]["dates"] / 2
-    beat = [table["levels"][k]["6"]["beat"] for k in ("strong", "good", "neutral", "weak", "bad")]
+    beat = [table["levels"][k]["6"]["beat"] for k in ("good", "neutral", "weak", "bad")]
     assert beat == sorted(beat, reverse=True)
 
 
@@ -108,10 +108,10 @@ def test_owner_decisions():
     import fs from "node:fs";
     const e = JSON.parse(fs.readFileSync({json.dumps(str(a.TABLE_FILE))}));
     const out = [];
-    for (const level of ["strong", "good", "neutral", "weak", "bad"]) for (const limit of LIMITS)
+    for (const level of ["good", "neutral", "weak", "bad"]) for (const limit of LIMITS)
       for (const gain of [-60, -20, -15, -10, -1, 0, 5, 10, 50])
         out.push({{ level, limit, gain, ...holding(level, gain, limit, e) }});
-    console.log(JSON.stringify({{ out, entry: entry("strong").title, weak: chance("weak", e), t: tranches(1000, 100), none: tranches(200, 100) }}));
+    console.log(JSON.stringify({{ out, entry: entry("good").title, weak: chance("weak", e), t: tranches(1000, 100), none: tranches(200, 100) }}));
     """
     result = run_node(script)
     assert result["entry"] == "ادخل تدريجيًا" and result["weak"] == 100 - a.load_table()["levels"]["weak"]["6"]["beat"]
@@ -123,7 +123,7 @@ def test_owner_decisions():
         if row["gain"] <= -row["limit"] or row["level"] == "bad":
             assert row["tone"] == "stop"
         if row["tone"] == "buy":
-            assert row["level"] in ("strong", "good")
+            assert row["level"] == "good"
 
 
 def test_advice_is_checked_against_what_happened(load):

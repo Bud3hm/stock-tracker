@@ -3,7 +3,7 @@ import { ACTIONS, followed, habitLines, habits, questions } from "./explain.js";
 import { PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
 const STORE = "stock-monitor-session";
-const SCHEMA = 4;
+const SCHEMA = 5;
 const JOURNAL = "stock-monitor-journal";
 const HOLDINGS = "stock-monitor-holdings";
 const MODELS = { standard: "عادي", bank: "بنك", insurance: "تأمين" };
@@ -339,8 +339,7 @@ function portfolioView() {
 }
 
 function opportunities() {
-  const order = { strong: 0, good: 1 };
-  const found = data.companies.filter((c) => c.advice && c.advice.level in order)
+  const found = data.companies.filter((c) => c.advice?.level === "good")
     .sort((a, b) => (proven(b) && !b.advice.caution) - (proven(a) && !a.advice.caution)
       || b.advice.points - a.advice.points || b.score - a.score);
   return h("section", {}, h("h2", {}, "فرص الدخول الآن"),
@@ -371,7 +370,7 @@ function rankingView() {
       h("td", { class: "num" }, num(c.price, 2)),
       h("td", { class: "num wide" }, num(c.pe, 1)),
       h("td", {}, c.advice ? badge(entry(c.advice.level)) : "—"),
-      h("td", { class: "wide" }, c.outlook.stance ?? "—"),
+      h("td", { class: "wide" }, c.outlook.stance ? `${c.outlook.stance}${c.outlook.sure ? "، واثق" : ""}` : "—"),
       h("td", { class: "wide small" }, fairPlace(c)),
       h("td", { class: "num wide" }, num(c.verified, 0, "%")),
       h("td", { class: "wide small" }, c.note || ""))));
@@ -438,12 +437,13 @@ function outlookView(c) {
   const o = c.outlook, check = data.confidence.outlook.price;
   const last = c.quarters.slice(-4).reverse();
   return h("section", {}, h("h2", {}, "التوقع"),
-    o.quarters ? [h("p", {}, "التوقع: ", h("b", {}, o.stance ?? "غير متاح، النمط نادر"), ". ",
-        missing(o.profit_1) ? "" : `تحسن ربح الربع القادم عن السنة السابقة: ${num(o.profit_1, 0, "%")}، والذي بعده: ${num(o.profit_2, 0, "%")}.`),
-      h("p", {}, `آخر 4 أرباع مقارنة بالسنة السابقة: ${o.quarters.map((q, i) =>
-        `${last[i] ? `${quarterName(last[i].period)} ` : ""}${QUARTERS[q]}`).join("، ")}.`),
-      h("p", { class: "muted small" }, "النسبة هي عدد المرات التي تحسن فيها الربح بعد النمط نفسه في شركات أخرى. ليست احتمال ارتفاع السهم.")]
-      : h("p", {}, "لا توقع للأرباح: أرباع ناقصة أو غير قابلة للمقارنة."),
+    missing(o.profit_1) ? h("p", {}, "لا توقع للأرباح: أرباع أو أسعار ناقصة.")
+      : [h("p", {}, "ربح الربع القادم: ", h("b", {}, `${o.stance}، ${num(o.profit_1, 0, "%")}`), ` ${o.sure
+          ? `(توقع واثق: صدق ${num(data.confidence.profit.sure_right, 0, "%")} من أمثاله في الاختبار).` : "(ترجيح، وليس توقعًا واثقًا)."}`),
+        missing(o.profit_2) ? null : h("p", {}, `والربع الذي بعده: ${num(o.profit_2, 0, "%")} (أضعف دقة).`)],
+    o.quarters ? h("p", {}, `آخر 4 أرباع مقارنة بالسنة السابقة: ${o.quarters.map((q, i) =>
+      `${last[i] ? `${quarterName(last[i].period)} ` : ""}${QUARTERS[q]}`).join("، ")}.`) : null,
+    h("p", { class: "muted small" }, "النسبة هي احتمال أن يزيد الربح عن السنة السابقة. ليست احتمال ارتفاع السهم."),
     o.price.length ? [h("div", { class: "scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, ["المدة", "سلبي", "متحفظ", "متفائل"].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", {}, o.price.map((p) => h("tr", {},
@@ -520,19 +520,20 @@ function confidenceView() {
     ["الدرجة", s ? range(s) : "غير مقاس", s ? `مرات تفوق الأعلى درجة بعد 3 أشهر، والصدفة 50%. ${
       s.low > 50 ? "أفضل من الصدفة في قياس تجريبي" : "لم يثبت أنها أفضل من الصدفة"}${
       k.out_of_sample ? `، على ${k.signal_companies} شركة لم تُضبط عليها` : ""}` : ""],
-    ["توقع ربح الربع القادم", k.outlook.profit["1"].calibration.map((x) => `قيل ${num(x.said, 0, "%")} فحدث ${num(x.happened, 0, "%")}`).join("، "),
+    ["توقع الأرباح الواثق", num(k.profit.sure_right, 0, "%"), `صدق في ${num(k.profit.sure_cases)} حالة لم يرها النموذج. يُعلن في نحو ربع الحالات فقط`],
+    ["توقع الأرباح غير الواثق", k.profit.calibration.slice(1, -1).map((x) => `قيل ${num(x.said, 0, "%")} فحدث ${num(x.happened, 0, "%")}`).join("، "),
       "مقارنة ما قاله النظام بما تحقق"],
     ["نطاق السعر بعد 6 أشهر", num(k.outlook.price["6"].inside, 0, "%"), "وقعت داخل النطاق، والمطلوب 50%"],
     ["نطاق السعر بعد 12 شهرًا", num(k.outlook.price["12"].inside, 0, "%"), `ضعيف الثقة: ${num(k.outlook.price["12"].below, 0, "%")} تحت السلبي، والمطلوب 25%`],
     ["نطاق القيمة", v ? range(v) : "غير مقاس", v && v.low <= 50 ? "لم يثبت أنه يتنبأ بالسعر" : ""],
     ["الاختبار الفعلي", !f ? "لم يبدأ" : missing(f.accuracy) ? `${f.days} يوم مسجل` : range(f),
       f && missing(f.accuracy) ? "أول نتيجة بعد 90 يومًا من بدايته" : ""],
-    ["قرار الدخول والتخفيف", `${num(k.advisor.levels.strong["6"].beat, 0, "%")} للقوي، ${num(k.advisor.levels.good["6"].beat, 0, "%")} للجيد`,
+    ["قرار الدخول والتخفيف", `${num(k.advisor.levels.good["6"].beat, 0, "%")} للدخول`,
       `مرات التفوق على السوق بعد 6 أشهر، على ${k.advisor.companies} شركة. قياس تجريبي، ولم يثبت للبنوك والتأمين`],
     ["الاختبار الفعلي للقرارات", !k.advice_forward ? "لم يبدأ" : missing(k.advice_forward.accuracy) ? `${k.advice_forward.days} يوم مسجل` : range(k.advice_forward),
       k.advice_forward && missing(k.advice_forward.accuracy) ? "هل صدقت قرارات الموقع نفسها؟ أول نتيجة بعد 90 يومًا من بدايته" : "مرات تفوق القرار الأفضل بعد 90 يومًا، والصدفة 50%"],
-    ["ربح القرار نفسه", `ارتفع ${num(k.advisor.levels.strong["6"].up, 0, "%")} و${num(k.advisor.levels.good["6"].up, 0, "%")}`,
-      "نسبة الأسهم التي ارتفعت فعلًا بعد 6 أشهر من القوي والجيد. السنوات المقاسة هابطة لأغلب الشركات"],
+    ["ربح القرار نفسه", `ارتفع ${num(k.advisor.levels.good["6"].up, 0, "%")}`,
+      "نسبة الأسهم التي ارتفعت فعلًا بعد 6 أشهر من قرار الدخول. السنوات المقاسة هابطة لأغلب الشركات"],
   ];
   return [h("h1", {}, "نسب الثقة"), freshness(),
     h("p", {}, "كل مستوى مستقل. صحة البيانات لا تعني صحة التوقع."),

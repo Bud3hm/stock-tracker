@@ -19,9 +19,8 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(ROOT / "tools")]
 
 import advisor  # noqa: E402
 from fair_value import trailing_sums  # noqa: E402
-from measure_outlook import MIN_TRAIN, observations, profit_table  # noqa: E402
-from measure_universe import load  # noqa: E402
-from outlook import INPUTS, pattern, states  # noqa: E402
+from measure_profit import examples, prepare, walk  # noqa: E402
+from outlook import INPUTS  # noqa: E402
 
 HORIZONS = (3, 6, 12)
 MIN_DATE = 30
@@ -33,13 +32,10 @@ class History:
         self.companies, self.scores = companies, scores
         self.quarters = sorted(scores)
         self.sums = {s: trailing_sums(c["data"][INPUTS[1]]) for s, c in companies.items()}
-        rows, self.fit, self.memo = observations(companies, scores)[0]["1"], {}, {}
+        self.chances, self.limits, self.memo = walk(examples(companies, self.quarters)), {}, {}
         for quarter in self.quarters:
             values = sorted(scores[quarter].values())
-            known = [r for r in rows if r[1] <= advisor.known_month(quarter)]
-            self.fit[quarter] = (
-                (values[len(values) // 3], values[2 * len(values) // 3]),
-                profit_table(known)[1] if len(known) >= MIN_TRAIN else {})
+            self.limits[quarter] = values[len(values) // 3], values[2 * len(values) // 3]
 
     def price(self, symbol, month):
         return self.companies[symbol]["prices"].get(month)
@@ -49,12 +45,10 @@ class History:
             quarter = max((q for q in self.quarters if advisor.known_month(q) <= month), default=None)
             total = None
             if quarter and symbol in self.scores[quarter]:
-                limits, table = self.fit[quarter]
                 company = self.companies[symbol]
-                found = states(company["data"], quarter[:7])
                 total = advisor.points(advisor.signals(
-                    self.scores[quarter][symbol], limits, table.get(pattern(found)) if found else None,
-                    company["prices"], self.sums[symbol], month))
+                    self.scores[quarter][symbol], self.limits[quarter],
+                    self.chances.get((quarter, symbol)), company["prices"], self.sums[symbol], month))
             self.memo[symbol, month] = total
         return self.memo[symbol, month]
 
@@ -133,19 +127,14 @@ def interval(rows, samples=2000):
 
 
 def main(folder, scores_file, write):
-    companies = load(folder)
-    for company in companies.values():
-        company["data"] = {name: {} for name in INPUTS}
-        for metric, period, value in company["rows"]:
-            if metric in INPUTS:
-                company["data"][metric][period] = value
+    companies = prepare(folder)
     scores = {q: v for q, v in json.loads(Path(scores_file).read_text()).items() if q >= "2021-12"}
     history = History(companies, scores)
 
     levels, check = defaultdict(dict), {}
     for months in HORIZONS:
         rows = history.decisions(months)
-        for name in ("strong", "good", "neutral", "weak", "bad"):
+        for name in ("good", "neutral", "weak", "bad"):
             inside = [r for r in rows if advisor.level(r[2]) == name]
             levels[name][str(months)] = {
                 "beat": percent(r[4] for r in inside), "up": percent(r[3] > 0 for r in inside),

@@ -1,7 +1,8 @@
 """
-التوقع بالأرقام: نمط آخر 4 أرباع ← احتمال تحسن الربح، وثلاثة سيناريوهات للسعر.
+التوقع بالأرقام: احتمال تحسن الربح لربعين، وثلاثة سيناريوهات للسعر.
 
-كل نسبة هي تكرار مقاس في outlook_table.json (204 شركات خارج العينة)، لا تقدير.
+الربع القادم من profit_model.py، وما بعده والسعر تكرار مقاس في outlook_table.json.
+كلها مقاسة على 204 شركات خارج العينة، لا تقدير.
 للعرض فقط: لا يغير الدرجة، وليس توصية. القاعدة في .claude/rules/investment-analysis.md
 """
 
@@ -10,6 +11,8 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+import profit_model
+from closes import get_closes
 from common import fetch_all, finish_run
 
 TABLE_FILE = Path(__file__).with_name("outlook_table.json")
@@ -67,16 +70,28 @@ def score_band(score, limits):
     return int(score > limits[0]) + int(score > limits[1])
 
 
-def outlook(data, label, model, score, price, table):
-    """{مؤشر: قيمة}. الناقص None."""
+def next_profit(data, label, closes, trained):
+    """احتمال تحسن ربح الربع القادم، أو None إن نقص ربع أو سعر."""
+
+    if not closes:
+        return None
+    revenue, income = (
+        {str(p)[:7]: v for p, v in data.get(name, {}).items()} for name in INPUTS)
+    values = profit_model.features(
+        revenue, income, states(data, label), closes, label, max(closes))
+    return None if values is None else profit_model.chance(trained, values)
+
+
+def outlook(data, label, model, score, price, table, profit=None):
+    """{مؤشر: قيمة}. الناقص None. profit من next_profit."""
 
     values = dict.fromkeys(NAMES)
     found = states(data, label)
     if found:
         for i, state in enumerate(found, 1):
             values[f"outlook_quarter_{i}"] = float(state)
-        for ahead in ("1", "2"):
-            values[f"outlook_profit_{ahead}"] = table["profit"][ahead].get(pattern(found))
+        values["outlook_profit_2"] = table["profit"]["2"].get(pattern(found))
+    values["outlook_profit_1"] = profit
     if price and score is not None:
         group = f"{model}/{score_band(score, table['score_limits'])}"
         for months in PRICE_HORIZONS:
@@ -97,7 +112,7 @@ def load_table(path=TABLE_FILE):
     return json.loads(Path(path).read_text(encoding="utf-8"))
 
 
-def analyze(supabase, stock, table):
+def analyze(supabase, stock, table, trained, today):
     metrics = fetch_all(
         lambda: supabase.table("financial_metrics")
         .select("metric_name,metric_value,period_end").eq("stock_id", stock["id"])
@@ -118,14 +133,22 @@ def analyze(supabase, stock, table):
         if row["value"] is not None:
             data.setdefault(row["metric"], {})[str(row["period_end"])[:10]] = float(row["value"])
 
-    values = outlook(data, str(period)[:7], stock.get("analysis_model") or "standard",
-                     latest.get("decision_score"), latest.get("valuation_price"), table)
+    label, problem, closes = str(period)[:7], None, None
+    try:
+        closes = get_closes(stock["symbol"], today)
+    except Exception as error:   # يُحفظ الباقي، ثم يُبلغ عن الخطأ
+        problem = error
+    values = outlook(data, label, stock.get("analysis_model") or "standard",
+                     latest.get("decision_score"), latest.get("valuation_price"), table,
+                     next_profit(data, label, closes, trained))
     now = datetime.now(timezone.utc).isoformat()
     # الفارغ يُكتب NULL حتى لا يبقى توقع قديم
     supabase.table("financial_metrics").upsert(
         [{"stock_id": stock["id"], "metric_name": name, "metric_value": value,
           "period_end": period, "calculated_at": now} for name, value in values.items()],
         on_conflict="stock_id,metric_name,period_end").execute()
+    if problem:
+        raise problem
     print(f"🔮 {stock['symbol']} | {stance(values['outlook_profit_1'])} | "
           f"تحسن الربح القادم={values['outlook_profit_1']}% | "
           f"6 أشهر={values['outlook_price_6_low']} إلى {values['outlook_price_6_high']}", flush=True)
@@ -139,10 +162,11 @@ def run_outlook():
         os.environ.get("SUPABASE_SECRET_KEY") or os.environ["SUPABASE_KEY"])
     stocks = (supabase.table("stocks").select("id,symbol,analysis_model")
               .eq("is_active", True).order("id").execute().data or [])
-    table, results = load_table(), []
+    table, trained, results = load_table(), profit_model.load_model(), []
+    today = datetime.now(timezone.utc).date()
     for stock in stocks:
         try:
-            status = analyze(supabase, stock, table)
+            status = analyze(supabase, stock, table, trained, today)
         except Exception as error:
             print(f"🔴 {stock['symbol']}: {error}", flush=True)
             status = "error"

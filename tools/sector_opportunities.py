@@ -18,6 +18,7 @@ sys.path[:0] = [str(ROOT), str(ROOT / "tests"), str(ROOT / "tools")]
 
 import advisor  # noqa: E402
 import outlook  # noqa: E402
+import profit_model  # noqa: E402
 from fair_value import trailing_sums  # noqa: E402
 from measure_universe import BATCH, load, score_batch  # noqa: E402
 
@@ -37,7 +38,7 @@ def main(folder, profiles_file, quarter):
         if "@@PROFILE " in line:
             row = json.loads(line.split("@@PROFILE ", 1)[1])
             profiles[row["symbol"]] = row
-    companies, table = load(folder), outlook.load_table()
+    companies, table, trained = load(folder), outlook.load_table(), profit_model.load_model()
     scores, sectors, skipped = latest_scores(companies, quarter), defaultdict(list), []
     newest = max(p["time"] for p in profiles.values() if "time" in p)
     for symbol, company in companies.items():
@@ -49,12 +50,11 @@ def main(folder, profiles_file, quarter):
         data = defaultdict(dict)
         for metric, period, value in company["rows"]:
             data[metric][period] = value
-        found = outlook.states(data, quarter[:7])
         month = datetime.fromtimestamp(row["time"], timezone.utc).isoformat()[:7]
+        closes = {**company["prices"], month: row["price"]}
         total = advisor.points(advisor.signals(
             scores[symbol], table["score_limits"],
-            table["profit"]["1"].get(outlook.pattern(found)) if found else None,
-            {**company["prices"], month: row["price"]},
+            outlook.next_profit(data, quarter[:7], closes, trained), closes,
             trailing_sums(data["quarterlyNetIncome"]), month))
         if total is None:
             skipped.append(symbol)

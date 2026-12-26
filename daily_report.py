@@ -15,6 +15,7 @@ from confidence import (
 from fair_value import REASONS
 import advisor
 import outlook
+import profit_model
 from forward_test import HORIZON_DAYS, forward_summary
 
 supabase = create_client(
@@ -47,7 +48,7 @@ SECTOR_METRICS = {
 METRICS += SECTOR_METRICS
 METRICS += outlook.NAMES
 METRICS += advisor.NAMES
-ENTRY_WORDS = {"strong": "ادخل تدريجيًا", "good": "ادخل بجزء صغير", "neutral": "انتظر",
+ENTRY_WORDS = {"good": "ادخل تدريجيًا", "neutral": "انتظر",
                "weak": "لا تدخل الآن", "bad": "ابتعد"}
 QUARTER_WORDS = {1: "جيد", 0: "متساوٍ", -1: "سيئ"}
 
@@ -222,13 +223,14 @@ def outlook_lines(companies):
             f"| {cell(stock['company_name'])} | {text} "
             f"| {number(v.get('outlook_profit_1'), 0, '%')} "
             f"| {number(v.get('outlook_profit_2'), 0, '%')} "
-            f"| {outlook.stance(v.get('outlook_profit_1')) or '—'} "
+            f"| {outlook.stance(v.get('outlook_profit_1')) or '—'}"
+            f"{'، واثق' if profit_model.is_sure(v.get('outlook_profit_1')) else ''} "
             f"| {number(v.get('valuation_price'), 2)} "
             + "".join(f"| {number(v.get(f'outlook_price_6_{k}'), 1)} "
                       for k in ("low", "mid", "high")) + "|")
     if len(lines) == 5:
         return []
-    return lines + ["", "النسبة: كم مرة تحسن الربح عن السنة السابقة بعد نمط الأرباع نفسه. "
+    return lines + ["", f"النسبة: احتمال أن يزيد الربح عن السنة السابقة. \"واثق\" صدق في {profit_model.load_model()['check']['sure_right']:.0f}% من الاختبار، والباقي ترجيح. "
                     "ليست احتمال ارتفاع السهم.",
                     "نطاق السعر من شركات مشابهة: نحو نصف الحالات وقعت داخله."]
 
