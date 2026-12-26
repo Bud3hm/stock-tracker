@@ -1,9 +1,10 @@
 import { LIMITS, chance, entry, gainOf, holding, tranches } from "./advice.js";
 import { ACTIONS, followed, habitLines, habits, questions } from "./explain.js";
+import { companyFile, markName, save } from "./file.js";
 import { PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
 const STORE = "stock-monitor-session";
-const SCHEMA = 5;
+const SCHEMA = 6;
 const JOURNAL = "stock-monitor-journal";
 const HOLDINGS = "stock-monitor-holdings";
 const MODELS = { standard: "عادي", bank: "بنك", insurance: "تأمين" };
@@ -144,13 +145,24 @@ async function start() {
 
 /* ---------- الصفحات ---------- */
 
+// أعمدة النسخة اليومية ← صف لكل ربع، ومعه علامة كل رقم
+const quarterRows = (c) => c.history.periods.map((period, i) => ({ period,
+  marks: Object.fromEntries(Object.entries(c.history.items).map(([key, item]) => [key, item.marks[i]])),
+  ...Object.fromEntries(Object.entries(c.history.items).map(([key, item]) => [key, item.values[i]])) }));
+
+function priceDate() {
+  const days = [...new Set(data.companies.map((c) => c.price_date).filter(Boolean))].sort();
+  if (!days.length) return "الأسعار متأخرة وليست لحظية.";
+  return `الأسعار بتاريخ ${days.length === 1 ? ltr(days[0]) : `${ltr(days[0])} إلى ${ltr(days.at(-1))}`}، وليست لحظية.`;
+}
+
 function freshness() {
   const made = new Date(data.generated_at);
   const text = made.toLocaleString("ar-SA-u-ca-gregory-nu-latn",
     { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Riyadh" });
   const old = Date.now() - made > STALE_HOURS * 3600_000;
   return h("p", { class: old ? "notice" : "muted small" },
-    old ? `تنبيه: البيانات قديمة. آخر تحديث ${text}.` : `آخر تحديث ${text}. الأسعار متأخرة وليست لحظية.`);
+    old ? `تنبيه: البيانات قديمة. آخر تحديث ${text}.` : `آخر تحديث ${text}. ${priceDate()}`);
 }
 
 const disclaimer = () => h("p", { class: "muted small" },
@@ -403,7 +415,9 @@ function barChart(title, rows, key) {
   const known = values.filter((v) => !missing(v));
   const high = Math.max(0, ...known), low = Math.min(0, ...known), span = high - low || 1;
   const y = (v) => T + (H - T - B) * (high - v) / span;
-  const step = W / rows.length, width = Math.min(24, step - 8);
+  const step = W / rows.length, width = Math.min(24, step * .65);
+  // رقم آخر ربع فوق أعلى الأعمدة التي يمر عليها، حتى لا يقع فوق أحدها
+  const nearTop = y(Math.max(0, ...values.slice(-Math.ceil(44 / step)).filter((v) => !missing(v))));
   const tip = h("p", { class: "tip small muted", "aria-live": "polite" });
   const say = (r) => { tip.textContent = `${quarterName(r.period)}: ${num(missing(r[key]) ? null : r[key] / unit, 1)} مليون ريال`; };
   say(rows.at(-1));
@@ -418,9 +432,9 @@ function barChart(title, rows, key) {
           h("rect", { class: "hit", x: i * step + 1, y: 1, width: step - 2, height: H - 2 }),
           missing(v) ? null : h("path", { class: "bar", d: roundBar(x, y(0), width, y(v)) }),
           last && !missing(v) ? h("text", { class: "strong", x: Math.min(x + width / 2, W - 22),
-            y: v >= 0 ? y(v) - 6 : Math.min(y(v) + 14, H - B + 8), "text-anchor": "middle" }, num(v / unit)) : null,
-          h("text", { x: x + width / 2, y: H - 4, "text-anchor": "middle" },
-            i % 2 === (rows.length - 1) % 2 ? quarterName(r.period) : ""));
+            y: v >= 0 ? nearTop - 6 : Math.min(y(v) + 14, H - B + 8), "text-anchor": "middle" }, num(v / unit)) : null,
+          h("text", { x: last ? W : x + width / 2, y: H - 4, "text-anchor": last ? "end" : "middle" },
+            (rows.length - 1 - i) % (rows.length > 10 ? 4 : 2) === 0 ? quarterName(r.period) : ""));
       }),
       h("line", { class: "axis", x1: 0, x2: W, y1: y(0), y2: y(0) })), tip);
 }
@@ -435,14 +449,14 @@ const QUARTERS = { 1: "جيد", 0: "متساوٍ", "-1": "سيئ" };
 
 function outlookView(c) {
   const o = c.outlook, check = data.confidence.outlook.price;
-  const last = c.quarters.slice(-4).reverse();
+  const last = c.history.periods.slice(-4).reverse();
   return h("section", {}, h("h2", {}, "التوقع"),
     missing(o.profit_1) ? h("p", {}, "لا توقع للأرباح: أرباع أو أسعار ناقصة.")
       : [h("p", {}, "ربح الربع القادم: ", h("b", {}, `${o.stance}، ${num(o.profit_1, 0, "%")}`), ` ${o.sure
           ? `(توقع واثق: صدق ${num(data.confidence.profit.sure_right, 0, "%")} من أمثاله في الاختبار).` : "(ترجيح، وليس توقعًا واثقًا)."}`),
         missing(o.profit_2) ? null : h("p", {}, `والربع الذي بعده: ${num(o.profit_2, 0, "%")} (أضعف دقة).`)],
     o.quarters ? h("p", {}, `آخر 4 أرباع مقارنة بالسنة السابقة: ${o.quarters.map((q, i) =>
-      `${last[i] ? `${quarterName(last[i].period)} ` : ""}${QUARTERS[q]}`).join("، ")}.`) : null,
+      `${last[i] ? `${quarterName(last[i])} ` : ""}${QUARTERS[q]}`).join("، ")}.`) : null,
     h("p", { class: "muted small" }, "النسبة هي احتمال أن يزيد الربح عن السنة السابقة. ليست احتمال ارتفاع السهم."),
     o.price.length ? [h("div", { class: "scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, ["المدة", "سلبي", "متحفظ", "متفائل"].map((t) => h("th", { scope: "col" }, t)))),
@@ -470,6 +484,26 @@ function fairChart(c) {
 const facts = (items) => h("dl", { class: "facts" },
   items.map(([name, value]) => h("div", {}, h("dt", {}, name), h("dd", {}, value))));
 
+function historyView(c) {
+  const rows = quarterRows(c), annual = c.history.annual, wrong = (annual ?? []).filter((y) => !y.ok);
+  if (!rows.length) return null;
+  const million = (v) => num(missing(v) ? null : v / 1e6, 1);
+  const cellOf = (q, key) => h("td", { class: "num" }, million(q[key]),
+    missing(q[key]) ? null : h("span", { class: `source ${q.marks[key] ?? ""}` }, markName(q.marks[key])));
+  return h("section", {}, h("h2", {}, `آخر ${rows.length} ربعًا`),
+    h("div", { class: "charts" }, barChart("الإيرادات", rows, "revenue"), barChart("صافي الربح", rows, "net_income")),
+    h("p", {}, !annual ? "تعذر فحص الأرباع القديمة في آخر تحديث." : !annual.length ? "لا سنة مكتملة لفحص الأرباع القديمة."
+      : `مجموع الأرباع طابق الرقم السنوي في ${num(annual.length - wrong.length)} من ${num(annual.length)}.`),
+    wrong.length ? h("ul", { class: "notice" }, wrong.map((y) => h("li", {},
+      `${y.item}، السنة المنتهية ${ltr(y.year)}: مجموع الأرباع ${million(y.quarters)} مليون، والسنوي ${million(y.annual)} مليون. راجع الإفصاح قبل الاعتماد عليه.`))) : null,
+    h("details", {}, h("summary", {}, "عرض الأرقام في جدول"), h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, ["الربع", "الإيرادات (مليون)", "صافي الربح (مليون)", "النقد التشغيلي (مليون)"].map((t) => h("th", { scope: "col" }, t)))),
+      h("tbody", {}, [...rows].reverse().map((q) => h("tr", {}, h("td", { class: "num" }, quarterName(q.period)),
+        cellOf(q, "revenue"), cellOf(q, "net_income"), cellOf(q, "operating_cash"))))))),
+    h("p", {}, h("button", { id: "file", type: "button", onclick: () => save(`${c.symbol}-${data.generated_at.slice(0, 10)}.txt`, companyFile(c, data)) }, "ملف التحليل")),
+    h("p", { class: "muted small" }, "ملف فيه أرباع الشركة ومصادرها وقرارها، ترفعه لمن يحللها. لا يحتوي محفظتك ولا قراراتك."));
+}
+
 function companyView(symbol) {
   const c = data.companies.find((item) => item.symbol === symbol);
   if (!c) return [message("الشركة غير موجودة", "ارجع إلى الترتيب واختر شركة.")];
@@ -484,7 +518,7 @@ function companyView(symbol) {
     h("section", {}, h("h2", {}, "الدرجة"), facts([["الدرجة", num(c.score)], ["الفرصة", num(c.opportunity)],
       ["المخاطر", num(c.risk)], ["أرقام أكدها مصدران", num(c.verified, 0, "%")]])),
     h("section", {}, h("h2", {}, "السعر والتقييم"),
-      facts([["السعر", num(c.price, 2)], ["مكرر الربح", num(c.pe, 1)], ["القيمة الدفترية", num(c.pb, 2)],
+      facts([[c.price_date ? `السعر في ${ltr(c.price_date)}` : "السعر", num(c.price, 2)], ["مكرر الربح", num(c.pe, 1)], ["القيمة الدفترية", num(c.pb, 2)],
         ["أغلى من تاريخها", num(c.pe_percentile, 0, "%")]]),
       h("h2", {}, "نطاق القيمة التقديري"),
       c.fair && !missing(c.price) ? [h("p", {}, `السعر ${fairPlace(c)}. النقطة هي السعر، والخط القيمة الأساسية.`), fairChart(c),
@@ -492,13 +526,7 @@ function companyView(symbol) {
         : h("p", {}, fairPlace(c)),
       h("p", { class: "muted small" }, "تقدير يعتمد على افتراضات، ولم يثبت أنه يتنبأ بالسعر.")),
     outlookView(c),
-    c.quarters.length ? h("section", {}, h("h2", {}, "آخر الأرباع"),
-      h("div", { class: "charts" }, barChart("الإيرادات", c.quarters, "revenue"), barChart("صافي الربح", c.quarters, "net_income")),
-      h("details", {}, h("summary", {}, "عرض الأرقام في جدول"), h("div", { class: "scroll" }, h("table", {},
-        h("thead", {}, h("tr", {}, ["الربع", "الإيرادات (مليون)", "صافي الربح (مليون)"].map((t) => h("th", { scope: "col" }, t)))),
-        h("tbody", {}, c.quarters.map((q) => h("tr", {}, h("td", {}, quarterName(q.period)),
-          h("td", { class: "num" }, num(missing(q.revenue) ? null : q.revenue / 1e6, 1)),
-          h("td", { class: "num" }, num(missing(q.net_income) ? null : q.net_income / 1e6, 1))))))))) : null,
+    historyView(c),
     c.sector_metrics.length ? h("section", {}, h("h2", {}, "مؤشرات القطاع"),
       facts(c.sector_metrics.map((m) => [m.title, num(m.value, 1, "%")])),
       h("p", { class: "muted small" }, "من مصدر واحد، ولا تدخل في الدرجة.")) : null,
