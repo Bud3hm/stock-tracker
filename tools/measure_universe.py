@@ -1,7 +1,7 @@
 """
 صواب الدرجة خارج عينة الضبط (docs/SCORE_VALIDATION_PLAN.md). لا يتصل بقاعدة الإنتاج.
 
-python tools/measure_universe.py DIR
+python tools/measure_universe.py DIR [SCORES.json]
 DIR: سجلات مهام collect_universe. يحتاج numpy محليًا (ليس من متطلبات التشغيل).
 """
 
@@ -134,6 +134,9 @@ def main(folder):
             for quarter, values in result.items():
                 scores[quarter].update(values)
     print(f"{len(companies)} شركة، {len(quarters)} فترة، {time.time() - started:.0f} ثانية")
+
+    if len(sys.argv) > 2:
+        Path(sys.argv[2]).write_text(json.dumps(scores))    # مدخل measure_outlook.py
 
     horizons = {}
     for months in single.HORIZONS:

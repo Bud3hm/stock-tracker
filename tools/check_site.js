@@ -25,6 +25,18 @@ const ok=(n,c)=>{console.log(c?'ok  ':'FAIL',n);if(!c)process.exitCode=1};
  await p.goto('http://localhost:8099/#/company/4011');await p.waitForTimeout(200);await p.screenshot({path:S+'s3.png',fullPage:true});
  await p.click('text=نسب الثقة');await p.waitForTimeout(100);await p.screenshot({path:S+'s4.png',fullPage:true});
  let bad=[];for(const c of payload.companies){await p.goto('http://localhost:8099/#/company/'+c.symbol);await p.waitForTimeout(30);const t=await p.textContent('main');if(!t.includes(c.name)||/NaN|undefined|null/.test(t)||(await p.innerHTML('main')).includes('NaN'))bad.push(c.symbol);}ok('all 21 company pages '+bad,!bad.length);
+ // القرار: خارج السهم، ثم داخل بربح، ثم داخل بخسارة، ثم المحفظة
+ const strong=payload.companies.find(c=>c.advice?.level==='strong'&&c.advice.proven),weak=payload.companies.find(c=>c.advice?.level==='weak');
+ await p.goto('http://localhost:8099/#/company/'+strong.symbol);await p.waitForSelector('.decision');ok('entry decision',(await p.textContent('.decision')).includes('ادخل تدريجيًا'));
+ await p.fill('#budget','30000');ok('tranches',(await p.textContent('main')).includes('كل ثلث'));
+ ok('explains with numbers',/درجتها/.test(await p.textContent('main'))&&/المجموع/.test(await p.textContent('main')));for(const q of ['ما الذي يغيّره؟','ما أكبر خطر؟','هل أثق في النسبة؟']){await p.click('text='+q);const t=await p.locator('.ask + div').first().textContent();ok('answer '+q,t.length>40&&!/undefined|NaN|null/.test(t));}
+ await p.click('text=أنا داخل');await p.fill('#cost',String(strong.price/1.2));await p.fill('#shares','100');ok('gain adds',(await p.textContent('.decision')).includes('الزيادة'));await p.screenshot({path:S+'s5.png',fullPage:true});
+ await p.fill('#cost',String(strong.price/0.8));await p.click('text=ماذا فعلت؟');await p.fill('#why','<b>x</b>');await p.click('button:text-is("زدت")');ok('loss limit cuts',(await p.textContent('.decision')).includes('خفف النصف ولا تزد'));
+ await p.goto('http://localhost:8099/#/company/'+weak.symbol);await p.click('text=أنا داخل');await p.fill('#cost',String(weak.price/1.2));ok('weak gain trims',(await p.textContent('.decision')).includes('خذ ربحًا'));
+ await p.click('text=محفظتي');await p.waitForSelector('#limit');ok('portfolio lists both',await p.locator('main ul li .badge').count()===2);await p.click('text=كل قراراتي');const jt=await p.textContent('main');ok('journal kept as text',jt.includes('خالفته')&&jt.includes('<b>x</b>')&&!jt.includes('null'));await p.screenshot({path:S+'s6.png',fullPage:true});
+ await p.selectOption('#limit','10');ok('limit saved',await p.evaluate(()=>JSON.parse(localStorage['stock-monitor-holdings']).limit)===10);
+ ok('holdings never sent',!p.calls.some(u=>/cost|holding|shares/.test(u)));
+ await p.evaluate(()=>{localStorage.removeItem('stock-monitor-holdings');localStorage.removeItem('stock-monitor-journal')});
  await p.goto('http://localhost:8099/#/company/9999');await p.waitForTimeout(50);ok('unknown company',(await p.textContent('h1')).includes('غير موجودة'));
  await p.reload();await p.waitForSelector('#logout:visible');ok('session survives reload',true);
  await p.click('#logout');await p.waitForSelector('#email');ok('logout clears token',await p.evaluate(()=>localStorage.length)===0&&p.calls.some(u=>u.includes('logout')));ok('no page errors '+p.errs,!p.errs.length);
