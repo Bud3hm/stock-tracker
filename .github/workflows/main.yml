@@ -235,3 +235,15 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python daily_report.py
+
+
+      # ======================================================
+      # 18) Site Snapshot (نسخة للموقع الخاص، عرض فقط)
+      # ======================================================
+
+      - name: Publish Site Snapshot
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python site_publish.py

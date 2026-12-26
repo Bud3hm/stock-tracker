@@ -13,7 +13,7 @@
 اطلب الموافقة مرة واحدة، واذكر: ماذا سيتغير، الدليل على سلامته، المخاطر، وطريقة الرجوع.
 
 ## Workflows تكتب في الإنتاج رغم اسم "Test"
-`data_quality_test`، `decision_test`، `scoring_test`، `test_metrics`، `test_signal_engine`، `test_bank_signal`، `test_insurance_signal`، `test_turning_point`، ومعها `main` و`price`. و`test_news_data` يكتب إذا أُطفئ وضع الاختبار.
+`data_quality_test`، `decision_test`، `scoring_test`، `test_metrics`، `test_signal_engine`، `test_bank_signal`، `test_insurance_signal`، `test_turning_point`، ومعها `main` و`price`. و`site.yml` ينشر الموقع، فيحتاج موافقة. و`test_news_data` يكتب إذا أُطفئ وضع الاختبار.
 
 ## ما يُفرض تقنيًا وما لا يُفرض
 | القيد | الآلية | القوة |

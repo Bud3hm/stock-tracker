@@ -6,7 +6,7 @@
 تحليل الشركات السعودية وتقييمها، ومتابعة المحافظ، ودعم القرار الاستثماري. القرار والتنفيذ للمالك.
 
 ## البنية الفعلية
-Python على GitHub Actions، وقاعدة Supabase (PostgreSQL عبر PostgREST). لا خادم دائم ولا واجهة ويب.
+Python على GitHub Actions، وقاعدة Supabase (PostgreSQL عبر PostgREST). لا خادم دائم. موقع خاص جاهز وغير منشور (`docs/SITE.md`).
 
 ```
 Yahoo + StockAnalysis + إفصاح رسمي

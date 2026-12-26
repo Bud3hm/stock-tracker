@@ -1,0 +1,35 @@
+name: Deploy Private Site
+
+# يدوي فقط: كل نشر يحتاج موافقة المالك.
+# الصفحة نفسها عامة وفارغة، والبيانات لا تظهر إلا بعد الدخول (db/site_access.sql).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: site
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Write public config
+        env:
+          SITE_URL: ${{ vars.SITE_SUPABASE_URL }}
+          SITE_KEY: ${{ vars.SITE_PUBLISHABLE_KEY }}
+        run: python3 tools/site_config.py site/config.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
