@@ -9,6 +9,7 @@ from common import (
     is_next_quarter,
     return_on_equity
 )
+from sector_metrics import bank_sector_metrics
 
 
 # ============================================================
@@ -781,7 +782,13 @@ def calculate_bank_quarter_metrics(
             basic_eps,
 
         "bank_q_diluted_eps":
-            diluted_eps
+            diluted_eps,
+
+        # مؤشرات القطاع (sector_metrics.py)
+        **bank_sector_metrics(
+            current,
+            same_quarter_last_year
+        )
     }
 
     return metrics

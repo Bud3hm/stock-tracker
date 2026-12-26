@@ -1,45 +1,100 @@
 {
   "measured_at": "2026-12-25",
   "metric": "decision_score",
-  "companies": 21,
+  "sample": "out_of_sample",
+  "companies": 204,
   "status": "experimental",
   "horizons": {
     "3": {
-      "accuracy": 54.1,
-      "low": 47.1,
-      "high": 61.2,
+      "accuracy": 53.9,
+      "low": 51.7,
+      "high": 56.2,
       "dates": 19,
       "from": "2021-12-31",
       "to": "2026-06-30"
     },
     "6": {
-      "accuracy": 53.3,
-      "low": 46.5,
-      "high": 60.8,
+      "accuracy": 54.7,
+      "low": 52.2,
+      "high": 57.1,
       "dates": 18,
       "from": "2021-12-31",
       "to": "2026-03-31"
     },
     "12": {
-      "accuracy": 52.2,
-      "low": 44.5,
-      "high": 60.4,
+      "accuracy": 54.9,
+      "low": 52.5,
+      "high": 57.5,
       "dates": 16,
       "from": "2021-12-31",
       "to": "2025-09-30"
     }
   },
-  "top5_vs_sample_3m": {
+  "top20_vs_sample_3m": {
     "periods": 19,
-    "mean_excess_percent": 1.69,
-    "periods_ahead": 11,
-    "max_drawdown_percent": -18.3
+    "mean_excess_percent": 2.41,
+    "periods_ahead": 13,
+    "total_percent": 10,
+    "sample_total_percent": -32,
+    "max_drawdown_percent": -23.9
   },
   "limits": [
     "restated values",
     "estimated availability dates",
     "survivorship",
-    "engines tuned on same period",
+    "6 and 12 month windows overlap",
     "benchmark is sample average, not TASI"
-  ]
+  ],
+  "tuned_sample": {
+    "measured_at": "2026-12-25",
+    "metric": "decision_score",
+    "companies": 21,
+    "status": "experimental",
+    "horizons": {
+      "3": {
+        "accuracy": 54.1,
+        "low": 47.1,
+        "high": 61.2,
+        "dates": 19,
+        "from": "2021-12-31",
+        "to": "2026-06-30"
+      },
+      "6": {
+        "accuracy": 53.3,
+        "low": 46.5,
+        "high": 60.8,
+        "dates": 18,
+        "from": "2021-12-31",
+        "to": "2026-03-31"
+      },
+      "12": {
+        "accuracy": 52.2,
+        "low": 44.5,
+        "high": 60.4,
+        "dates": 16,
+        "from": "2021-12-31",
+        "to": "2025-09-30"
+      }
+    },
+    "top5_vs_sample_3m": {
+      "periods": 19,
+      "mean_excess_percent": 1.69,
+      "periods_ahead": 11,
+      "max_drawdown_percent": -18.3
+    },
+    "limits": [
+      "restated values",
+      "estimated availability dates",
+      "survivorship",
+      "engines tuned on same period",
+      "benchmark is sample average, not TASI"
+    ]
+  },
+  "valuation_range_3m": {
+    "accuracy": 49.5,
+    "low": 42.6,
+    "high": 56.6,
+    "dates": 8,
+    "note": "موقع السعر من النطاق، محاولة واحدة، نحو 33 شركة لكل تاريخ"
+  }
 }

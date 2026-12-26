@@ -44,6 +44,14 @@ PAGE_LABELS = {
         "NetIncome": ["net income", "net income to common"],
         "BasicEPS": ["eps (basic)"],
         "DilutedEPS": ["eps (diluted)"],
+        "PreferredDividends": ["preferred dividends & other adjustments"],
+        # بنوك
+        "NetInterestIncome": ["net interest income"],
+        "RevenueBeforeProvisions": ["revenues before loan losses"],
+        "NonInterestExpense": ["total non-interest expense"],
+        # تأمين
+        "PremiumRevenue": ["premiums & annuity revenue"],
+        "PolicyBenefits": ["policy benefits"],
     },
     "balance_sheet": {
         "TotalAssets": ["total assets"],
@@ -60,6 +68,12 @@ PAGE_LABELS = {
         "RetainedEarnings": ["retained earnings"],
         "TotalEquity": ["shareholders' equity", "total equity"],
         "MinorityInterest": ["minority interest"],
+        "BookValuePerShare": ["book value per share"],
+        "SharesOutstanding": ["total common shares outstanding"],
+        "GrossLoans": ["gross loans"],
+        "LoanLossAllowance": ["allowance for loan losses"],
+        "TotalDeposits": ["total deposits"],
+        "InsuranceLiabilities": ["insurance & annuity liabilities"],
     },
     # صافي الربح يتكرر في هذه الصفحة بتعريف مختلف، فلا يُقرأ منها
     "cash_flow": {
@@ -72,7 +86,7 @@ PAGE_LABELS = {
     },
 }
 
-PER_SHARE = {"BasicEPS", "DilutedEPS"}
+PER_SHARE = {"BasicEPS", "DilutedEPS", "BookValuePerShare"}
 MONTHS = {name: i for i, name in enumerate(
     "jan feb mar apr may jun jul aug sep oct nov dec".split(), start=1)}
 UNITS = {"billions": 1e9, "millions": 1e6, "thousands": 1e3}

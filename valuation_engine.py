@@ -1,5 +1,5 @@
 """
-التقييم السعري: مكرر الربح، مكرر القيمة الدفترية، وموقع مكرر الربح من تاريخ الشركة.
+التقييم السعري: المكررات، وموقعها من تاريخ الشركة، ونطاق القيمة التقديرية (fair_value.py).
 
 للعرض فقط: لا يدخل في درجة القرار. يُحفظ في financial_metrics بأسماء valuation_*.
 """
@@ -13,6 +13,7 @@ import requests
 from supabase import create_client
 
 from common import consecutive_tail, fetch_all, finish_run
+from fair_value import REASONS, estimate
 
 supabase = create_client(
     os.environ["SUPABASE_URL"],
@@ -25,6 +26,12 @@ SHARES_TOLERANCE = 0.15   # أبعد من هذا: تغير رأس المال ب�
 REPORT_DELAY = timedelta(days=60)
 MIN_HISTORY = 24          # أشهر
 STALE_DAYS = 15
+SOURCE_ROUNDING = 0.02
+# تُمسح إن لم يعد النطاق صالحًا، حتى لا يبقى نطاق قديم بجانب سعر جديد
+FAIR_NAMES = (
+    "valuation_fair_low", "valuation_fair_base", "valuation_fair_high",
+    "valuation_method_gap", "valuation_sensitivity_rate", "valuation_sensitivity_growth",
+)
 
 
 def get_statements(stock_id):
@@ -76,7 +83,10 @@ def get_prices(symbol):
 
 
 def estimate_shares(data):
-    """عدد الأسهم = الربح ÷ ربحية السهم. السنوي أدق، والأرباع تكشف تغير رأس المال."""
+    """
+    عدد الأسهم المنشور لآخر ربع. إن غاب أو خالف التقدير كثيرًا:
+    الربح ÷ ربحية السهم (السنوي أدق، والأرباع تكشف تغير رأس المال).
+    """
 
     def ratios(prefix, count):
         eps = data.get(f"{prefix}DilutedEPS", {})
@@ -90,9 +100,18 @@ def estimate_shares(data):
     annual, quarters = ratios("annual", 1), ratios("quarterly", 3)
     recent = statistics.median(quarters) if len(quarters) >= 2 else None
 
+    estimated = recent
     if annual and (recent is None or abs(recent / annual[0] - 1) <= SHARES_TOLERANCE):
-        return annual[0]
-    return recent
+        estimated = annual[0]
+
+    published = data.get("quarterlySharesOutstanding", {})
+    if published:
+        latest = published[max(published)]
+        if latest > 0 and (
+            estimated is None or abs(latest / estimated - 1) <= SHARES_TOLERANCE
+        ):
+            return latest
+    return estimated
 
 
 def trailing_income(data, as_of):
@@ -136,6 +155,40 @@ def calculate_valuation(data, price, closes, today):
     return values, period
 
 
+def common_shareholders_view(data):
+    """
+    الحقوق والربح لحملة الأسهم العادية. الصكوك الدائمة تظهر ضمن الحقوق وتوزيعاتها
+    لا تُخصم من الربح، فيبدو السهم أرخص مما هو (الإنماء: دفترية 12.8 لا 17.6).
+    """
+    equity = dict(data.get("quarterlyStockholdersEquity", {}))
+    income = dict(data.get("quarterlyNetIncome", {}))
+    shares = data.get("quarterlySharesOutstanding", {})
+
+    for period, book in data.get("quarterlyBookValuePerShare", {}).items():
+        if period in equity and period in shares:
+            common = book * shares[period]
+            if 0 < common < equity[period] * (1 - SOURCE_ROUNDING):
+                equity[period] = common
+    for period, paid in data.get("quarterlyPreferredDividends", {}).items():
+        if period in income:
+            income[period] -= abs(paid)
+    return {**data, "quarterlyStockholdersEquity": equity, "quarterlyNetIncome": income}
+
+
+def fair_range(data, model, closes, shares, period):
+    """نطاق القيمة من مكررات الشركة نفسها ومن قيمتها الذاتية."""
+
+    equity = data.get("quarterlyStockholdersEquity", {})
+    pe_history, pb_history = [], []
+    for day, close in closes:
+        past, last = trailing_income(data, day - REPORT_DELAY)
+        if past and past > 0:
+            pe_history.append(close * shares / past)
+        if last and equity.get(last, 0) > 0:
+            pb_history.append(close * shares / equity[last])
+    return estimate(data, model, shares, period, pe_history, pb_history)
+
+
 def save_valuation(stock_id, period, values):
     # غياب valuation_pe مع عائد أرباح سالب يعني خسارة
     now = datetime.now(timezone.utc).isoformat()
@@ -149,7 +202,7 @@ def save_valuation(stock_id, period, values):
                 "period_end": period,
             }
             for name, value in values.items()
-            if value is not None
+            if value is not None or name in FAIR_NAMES
         ],
         on_conflict="stock_id,metric_name,period_end",
     ).execute()
@@ -165,11 +218,17 @@ def analyze(stock, today):
     if (today - price_day).days > STALE_DAYS:
         raise ValueError(f"آخر سعر قديم: {price_day}")
 
-    values, period = calculate_valuation(
-        get_statements(stock["id"]), price, closes, today)
+    data = common_shareholders_view(get_statements(stock["id"]))
+    values, period = calculate_valuation(data, price, closes, today)
     if values is None:
         print(f"⚪ {symbol} | لا تكفي البيانات لحساب المكررات", flush=True)
         return "skipped"
+
+    fair = fair_range(
+        data, stock.get("analysis_model") or "standard", closes,
+        values["valuation_shares_estimate"], period)
+    values.update(fair.values or dict.fromkeys(FAIR_NAMES))
+    values["valuation_fair_status"] = fair.status
 
     save_valuation(stock["id"], period, values)
     print(
@@ -177,7 +236,10 @@ def analyze(stock, today):
         f"مكرر الربح={show(values['valuation_pe'])} | "
         f"القيمة الدفترية={show(values['valuation_pb'])} | "
         f"أغلى من {show(values['valuation_pe_percentile'], '%')} من تاريخها | "
-        f"أرباح حتى {period}",
+        f"أرباح حتى {period} | "
+        + (f"نطاق القيمة={show(values['valuation_fair_low'])}–"
+           f"{show(values['valuation_fair_high'])}" if fair.values
+           else f"بلا نطاق: {REASONS[fair.status]}"),
         flush=True,
     )
     return "success"
@@ -185,7 +247,7 @@ def analyze(stock, today):
 
 def run_valuation_engine():
     stocks = (
-        supabase.table("stocks").select("id,symbol")
+        supabase.table("stocks").select("id,symbol,analysis_model")
         .eq("is_active", True).order("id").execute().data or []
     )
     today = date.today()

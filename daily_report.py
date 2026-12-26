@@ -12,6 +12,7 @@ from supabase import create_client
 from common import fetch_all
 from confidence import (
     QUARTERS, data_confidence, load_evidence, missing_needs, model_coverage)
+from fair_value import REASONS
 from forward_test import HORIZON_DAYS, forward_summary
 
 supabase = create_client(
@@ -27,8 +28,21 @@ STRONG_SCORE = 70
 METRICS = [
     "decision_score", "score_opportunity_score", "score_risk_score",
     "data_quality_score", "valuation_price", "valuation_pe", "valuation_pb",
-    "valuation_pe_percentile", "valuation_earnings_yield",
+    "valuation_pe_percentile", "valuation_earnings_yield", "valuation_fair_status",
+    "valuation_fair_low", "valuation_fair_base", "valuation_fair_high",
+    "valuation_sensitivity_rate", "valuation_sensitivity_growth",
 ]
+
+SECTOR_METRICS = {
+    "bank_q_net_interest_margin": "هامش التمويل", "bank_q_cost_to_income": "التكلفة إلى الدخل",
+    "bank_q_cost_of_risk": "تكلفة المخاطر", "bank_q_allowance_to_loans": "المخصصات إلى القروض",
+    "bank_q_loans_to_deposits": "القروض إلى الودائع",
+    "bank_q_loans_growth_yoy": "نمو القروض", "bank_q_deposits_growth_yoy": "نمو الودائع",
+    "insurance_q_loss_ratio": "المطالبات إلى الإيراد (قبل إعادة التأمين)",
+    "insurance_q_reserves_to_equity": "احتياطيات التأمين إلى الحقوق",
+    "insurance_q_premium_growth_yoy": "نمو إيراد التأمين",
+}
+METRICS += SECTOR_METRICS
 
 EVENT_NAMES = {
     "acquisition_merger": "استحواذ", "capital_action": "رأس المال",
@@ -88,6 +102,8 @@ def signal_text(evidence):
     proven = result["low"] > 50
     return percent_range(result), (
         ("أفضل من الصدفة في قياس تجريبي" if proven else "لم يثبت أنه أفضل من الصدفة (50%)")
+        + (f". على {evidence['companies']} شركة لم تُضبط عليها الدرجة"
+           if evidence.get("sample") == "out_of_sample" else "")
         + f". {result['dates']} فترة حتى {result['to']}")
 
 
@@ -116,7 +132,9 @@ def confidence_lines(companies, trust, evidence, forward):
 
     value, meaning = signal_text(evidence)
     lines.append(f"| الإشارة | {value} | صواب ترتيب الأفضل بعد 3 أشهر. {meaning} |")
-    lines.append("| التقييم | غير مقاس | مكررات للعرض، بلا سيناريوهات ولا حساسية |")
+    ranges = sum(v.get("valuation_fair_status") == 0 for _, _, v in companies)
+    lines.append(f"| التقييم | {ranges} من {len(companies)} | شركات لها نطاق قيمة تتفق عليه "
+                 "طريقتان. لم يثبت أن النطاق يتنبأ بالسعر |")
     lines.append("| التوصية | غير معتمدة | لا يصدر النظام توصية شراء أو بيع |")
 
     if forward is None:
@@ -129,6 +147,47 @@ def confidence_lines(companies, trust, evidence, forward):
         lines += ["", f"الاختبار الفعلي: صواب الترتيب {percent_range(forward)} "
                   f"من {forward['dates']} تاريخ بدء منذ {forward['since']}."]
     return lines
+
+
+def valuation_lines(companies):
+    """النطاق مع حساسيته، أو سبب غيابه."""
+
+    lines = ["", "### نطاق القيمة التقديري", "",
+             "| الشركة | السعر | منخفض | أساسي | مرتفع | موقع السعر "
+             "| إذا زاد العائد المطلوب 1% | إذا قل النمو 1% |",
+             "|---|---|---|---|---|---|---|---|"]
+    absent = {}
+    for stock, _, v in companies:
+        status, name = v.get("valuation_fair_status"), cell(stock["company_name"])
+        if status is None:
+            continue
+        if status:
+            absent.setdefault(REASONS.get(int(status), "غير معروف"), []).append(name)
+            continue
+        price, low, high = (v.get(f"valuation_{k}") for k in ("price", "fair_low", "fair_high"))
+        if None in (price, low, high):
+            continue
+        place = "أقل من النطاق" if price < low else "أعلى من النطاق" if price > high else "داخله"
+        lines.append(
+            f"| {name} | {number(price, 2)} | {number(low, 1)} "
+            f"| {number(v.get('valuation_fair_base'), 1)} | {number(high, 1)} | {place} "
+            f"| {number(v.get('valuation_sensitivity_rate'), 0, '%')} "
+            f"| {number(v.get('valuation_sensitivity_growth'), 0, '%')} |")
+    lines += [""] + [f"- بلا نطاق، {reason}: {'، '.join(names)}"
+                     for reason, names in absent.items()]
+    return lines + ["", "تقدير يعتمد على افتراضات، وليس سعرًا مستهدفًا. "
+                    "الحساسية للطريقة الذاتية وحدها."]
+
+
+def sector_lines(companies):
+    lines = []
+    for stock, period, v in companies:
+        found = [f"{title} {number(v[key], 1, '%')}"
+                 for key, title in SECTOR_METRICS.items() if key in v]
+        if found:
+            lines.append(f"- **{cell(stock['company_name'])}** ({period}): {'، '.join(found)}")
+    return ["", "### مؤشرات البنوك والتأمين", "", *lines,
+            "", "من مصدر واحد، ولا تدخل في الدرجة."] if lines else []
 
 
 def recent_news(since):
@@ -203,6 +262,8 @@ def build_report(companies, news, now, trust=None, evidence=None, forward=None):
     if missing:
         lines += ["", f"بلا درجة: {'، '.join(missing)}"]
 
+    lines += valuation_lines(companies)
+    lines += sector_lines(companies)
     lines += confidence_lines(companies, trust, evidence, forward)
     lines += ["", f"### أحداث آخر {NEWS_DAYS} يومًا", ""]
     if news is None:

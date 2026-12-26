@@ -10,6 +10,7 @@ from common import (
     is_next_quarter,
     return_on_equity
 )
+from sector_metrics import insurance_sector_metrics
 
 
 # ============================================================
@@ -861,7 +862,13 @@ def calculate_insurance_quarter_metrics(
             operating_cash_flow,
 
         "insurance_q_free_cash_flow":
-            free_cash_flow
+            free_cash_flow,
+
+        # مؤشرات القطاع (sector_metrics.py)
+        **insurance_sector_metrics(
+            current,
+            same_quarter_last_year
+        )
     }
 
 
