@@ -12,9 +12,18 @@ on:
     # رصد أخير 15:25 بعد مزاد الإغلاق
     - cron: "25 12 * * 0-4"
 
+concurrency:
+  group: price-pipeline
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
 jobs:
   price-pipeline:
+    if: github.ref == 'refs/heads/main'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
     runs-on: ubuntu-latest
+    timeout-minutes: 10
 
     steps:
       - name: Checkout repository

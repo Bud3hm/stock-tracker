@@ -16,7 +16,7 @@ from fair_value import REASONS
 import advisor
 import outlook
 import profit_model
-from forward_test import HORIZON_DAYS, forward_summary
+from forward_test import HORIZON_DAYS, forward_results
 from quarter_history import read_history
 
 supabase = create_client(
@@ -147,7 +147,7 @@ def confidence_lines(companies, trust, evidence, forward):
     lines.append("| التوصية | غير معتمدة | لا يصدر النظام توصية شراء أو بيع |")
 
     if forward is None:
-        lines += ["", "الاختبار الفعلي: لم يبدأ، ينقصه جدول `score_snapshots`."]
+        lines += ["", "الاختبار الفعلي: لم يبدأ، ينقصه جدول `decision_ledger`."]
     elif forward["accuracy"] is None:
         lines += ["", f"الاختبار الفعلي: {forward['days']} يوم مسجل"
                   + (f" منذ {forward['since']}" if forward["since"] else "")
@@ -413,7 +413,7 @@ def run_daily_report():
         print(f"::warning::تعذر فحص الأرباع القديمة: {error}", flush=True)
 
     report = build_report(
-        companies, news, now, trust, load_evidence(), forward_summary(), histories)
+        companies, news, now, trust, load_evidence(), forward_results()["score"], histories)
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as file:

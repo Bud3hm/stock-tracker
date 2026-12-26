@@ -189,7 +189,10 @@ function readHoldings() {
   const empty = { limit: 15, stocks: {} };
   try { return { ...empty, ...JSON.parse(localStorage.getItem(HOLDINGS)) }; } catch { return empty; }
 }
-const saveHoldings = (value) => localStorage.setItem(HOLDINGS, JSON.stringify(value));
+const saveHoldings = (value) => {
+  localStorage.setItem(HOLDINGS, JSON.stringify(value));
+  navigator.storage?.persist?.().catch(() => {});   // حتى لا يحذفها المتصفح تلقائيًا
+};
 
 function readJournal() {
   try { const rows = JSON.parse(localStorage.getItem(JOURNAL)); return Array.isArray(rows) ? rows : []; } catch { return []; }
@@ -538,7 +541,7 @@ function companyView(symbol) {
 }
 
 function confidenceView() {
-  const k = data.confidence, s = k.signal, v = k.valuation, f = k.forward;
+  const k = data.confidence, s = k.signal, v = k.valuation, f = k.forward, a = k.advice_forward;
   const range = (r) => `${num(r.accuracy, 1, "%")}${missing(r.low) ? "" : ` (المجال ${num(r.low, 1)} إلى ${num(r.high, 1, "%")})`}`;
   const rows = [
     ["البيانات: اتفاق المصدرين", k.compared ? num(100 * k.agreed / k.compared, 0, "%") : "غير مقاس",
@@ -558,8 +561,11 @@ function confidenceView() {
       f && missing(f.accuracy) ? "أول نتيجة بعد 90 يومًا من بدايته" : ""],
     ["قرار الدخول والتخفيف", `${num(k.advisor.levels.good["6"].beat, 0, "%")} للدخول`,
       `مرات التفوق على السوق بعد 6 أشهر، على ${k.advisor.companies} شركة. قياس تجريبي، ولم يثبت للبنوك والتأمين`],
-    ["الاختبار الفعلي للقرارات", !k.advice_forward ? "لم يبدأ" : missing(k.advice_forward.accuracy) ? `${k.advice_forward.days} يوم مسجل` : range(k.advice_forward),
-      k.advice_forward && missing(k.advice_forward.accuracy) ? "هل صدقت قرارات الموقع نفسها؟ أول نتيجة بعد 90 يومًا من بدايته" : "مرات تفوق القرار الأفضل بعد 90 يومًا، والصدفة 50%"],
+    ["الاختبار الفعلي للقرارات", !a ? "لم يبدأ" : missing(a.accuracy) ? `${a.days} يوم مسجل` : range(a),
+      a && missing(a.accuracy) ? "هل صدقت قرارات الموقع نفسها؟ أول نتيجة مبكرة بعد 90 يومًا من بدايته" : "مرات تفوق القرار الأفضل بعد 90 يومًا، والصدفة 50%"],
+    ["الاختبار الفعلي لقرار الدخول", !a?.entry || missing(a.entry.beat) ? "لم تكتمل المدة" : `تفوق ${num(a.entry.beat, 0, "%")}`,
+      !a?.entry || missing(a.entry.beat) ? "يقاس بعد 6 أشهر من كل قرار، وهي مدة النسبة المعروضة"
+        : `من ${a.entry.cases} قرارًا في ${a.entry.dates} تاريخ بدء، وارتفع فعلًا ${num(a.entry.up, 0, "%")}. المقارنة بوسيط شركات الموقع`],
     ["ربح القرار نفسه", `ارتفع ${num(k.advisor.levels.good["6"].up, 0, "%")}`,
       "نسبة الأسهم التي ارتفعت فعلًا بعد 6 أشهر من قرار الدخول. السنوات المقاسة هابطة لأغلب الشركات"],
   ];

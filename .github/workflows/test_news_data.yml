@@ -3,9 +3,14 @@ name: Test News Data Pipeline
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test-news-data:
+    if: github.ref == 'refs/heads/main'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       # ======================================================

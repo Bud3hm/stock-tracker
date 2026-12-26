@@ -14,11 +14,20 @@ concurrency:
   group: financial-pipeline
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
 
   financial-pipeline:
 
+    if: github.ref == 'refs/heads/main'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
     runs-on: ubuntu-latest
+    timeout-minutes: 60
+
+    env:
+      # كل المراحل تقرأ الأسعار نفسها، والسجل يحفظ ما بُني عليه القرار فعلًا
+      RUN_DATA_DIR: /tmp/run-data
 
     steps:
 
@@ -207,6 +216,7 @@ jobs:
       # ======================================================
 
       - name: Run Outlook
+        id: outlook
         continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -214,6 +224,7 @@ jobs:
         run: python outlook.py
 
       - name: Run Advisor
+        id: advisor
         continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -226,6 +237,7 @@ jobs:
       # ======================================================
 
       - name: Run Arabic News
+        id: news
         continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -234,10 +246,24 @@ jobs:
 
 
       # ======================================================
+      # 15ب) Decision Ledger (كل قرار ومدخلاته، إضافة فقط)
+      # ======================================================
+
+      - name: Record Decision Ledger
+        id: ledger
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python decision_ledger.py
+
+
+      # ======================================================
       # 16) Forward Test (سجل للقياس، لا يغير الدرجة)
       # ======================================================
 
       - name: Record Forward Test
+        id: forward
         continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -261,8 +287,22 @@ jobs:
       # ======================================================
 
       - name: Publish Site Snapshot
+        id: site
         continue-on-error: true
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python site_publish.py
+
+
+      # ======================================================
+      # 19) المراحل الاختيارية لا توقف التحليل، لكن فشلها لا يُخفى
+      # ======================================================
+
+      - name: Fail if an optional stage failed
+        if: ${{ !cancelled() && contains(steps.*.outcome, 'failure') }}
+        env:
+          STAGES: ${{ toJSON(steps) }}
+        run: |
+          echo "$STAGES" | jq -r 'to_entries[] | select(.value.outcome == "failure") | "::error::فشلت مرحلة: \(.key)"'
+          exit 1

@@ -3,9 +3,14 @@ name: Test Backtest Engine
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   test-backtest:
+    if: github.ref == 'refs/heads/main'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Checkout repository

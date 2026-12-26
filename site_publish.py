@@ -5,6 +5,8 @@
 """
 
 import math
+import os
+import sys
 from datetime import datetime, timedelta, timezone
 
 import advisor
@@ -13,7 +15,7 @@ import outlook
 import profit_model
 from confidence import load_evidence, missing_needs, model_coverage
 from fair_value import REASONS
-from forward_test import advice_summary, forward_summary
+from forward_test import forward_results
 from quarter_history import read_history
 
 SCHEMA_VERSION = 6
@@ -106,8 +108,10 @@ def build_payload(stocks, now):
     known = [t for t in trust.values() if t]
     names = {s["id"]: s for s in stocks}
     evidence = load_evidence() or {}
+    forward = forward_results()
     return {
         "schema": SCHEMA_VERSION, "generated_at": now.isoformat(timespec="seconds"),
+        "code_version": os.environ.get("GITHUB_SHA") or None,
         "companies": companies,
         "news": None if news is None else [{
             "symbol": names[n["stock_id"]]["symbol"][:4], "date": n["published_at"][:10],
@@ -128,7 +132,7 @@ def build_payload(stocks, now):
             "outlook": outlook.load_table()["check"], "profit": profit_model.load_model()["check"],
             "advisor": advisor.load_table(),
             "score_limits": outlook.load_table()["score_limits"],
-            "forward": forward_summary(), "advice_forward": advice_summary(),
+            "forward": forward["score"], "advice_forward": forward["advice"],
         },
     }
 
@@ -153,4 +157,4 @@ def publish():
 
 
 if __name__ == "__main__":
-    publish()
+    sys.exit(0 if publish() else 1)

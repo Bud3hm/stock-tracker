@@ -3,9 +3,14 @@ name: System Audit Test
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   system-audit-test:
+    if: github.ref == 'refs/heads/main'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Get code

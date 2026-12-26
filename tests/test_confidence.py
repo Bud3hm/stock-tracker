@@ -83,24 +83,6 @@ def test_snapshot_is_never_rewritten_and_stale_price_is_skipped(load):
     assert [r["decision_score"] for r in db.tables["score_snapshots"]] == list(range(1, 12))
 
 
-def test_forward_result_waits_90_days_and_skips_capital_changes(load):
-    engine = load(FakeSupabase())("forward_test")
-
-    def day(when, gain):
-        return [{"stock_id": i, "snapshot_date": when.isoformat(), "decision_score": i,
-                 "price": 10 + gain * i, "shares_estimate": 1e6} for i in range(1, 13)]
-
-    start = date(2027, 1, 3)
-    early = day(start, 0) + day(start + timedelta(days=60), 1)
-    assert engine.matured_groups(early) == []
-
-    end = day(start + timedelta(days=91), 1)
-    end[0]["shares_estimate"] = 2e6
-    group, = engine.matured_groups(day(start, 0) + end)
-    assert 1 not in group and len(group) == 11
-    assert c.pair_accuracy([group])[0] == 100
-
-
 def test_report_keeps_the_five_levels_apart(load):
     db = forward_db(date.today())
     db.tables["statement_checks"] = [
@@ -123,7 +105,7 @@ def test_signal_claim_follows_the_interval(load, low, expected):
 
 def test_report_without_new_tables(load):
     db = forward_db(date.today())
-    db.denied |= {("select", "score_snapshots"), ("select", "statement_checks"),
+    db.denied |= {("select", "decision_ledger"), ("select", "statement_checks"),
                   ("upsert", "score_snapshots")}
     get = load(db)
     assert get("forward_test").run_forward_test() is None

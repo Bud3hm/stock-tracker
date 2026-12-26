@@ -36,7 +36,7 @@ python -m pytest -q tests
 ## الإعداد
 
 - أسرار GitHub: `SUPABASE_URL` و`SUPABASE_SECRET_KEY`.
-- نفّذ `db/grants.sql` و`db/statement_checks.sql` و`db/score_snapshots.sql` مرة واحدة في Supabase.
+- نفّذ `db/grants.sql` و`db/statement_checks.sql` و`db/score_snapshots.sql` و`db/decision_ledger.sql` مرة واحدة في Supabase.
 - الجداول: `stocks`، `financial_statements`، `financial_metrics`،
   `price_history`، `company_news`.
 

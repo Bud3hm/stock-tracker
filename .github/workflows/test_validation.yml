@@ -3,9 +3,14 @@ name: Validation Engine Test
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   validation-test:
+    if: github.ref == 'refs/heads/main'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     steps:
       - name: Get code

@@ -17,8 +17,9 @@
 
 اطلب الموافقة مرة واحدة، واذكر: ماذا سيتغير، الدليل على سلامته، المخاطر، وطريقة الرجوع.
 
-## Workflows تكتب في الإنتاج رغم اسم "Test"
-`data_quality_test`، `decision_test`، `scoring_test`، `test_metrics`، `test_signal_engine`، `test_bank_signal`، `test_insurance_signal`، `test_turning_point`، ومعها `main` و`price`. و`site.yml` ينشر الموقع، فيحتاج موافقة. و`test_news_data` يكتب إذا أُطفئ وضع الاختبار.
+## Workflows ومفتاح الإنتاج
+تكتب في القاعدة: `main` و`price` فقط. تحمل المفتاح وكودها للقراءة: `system_audit_test`، `test_validation`، `test_backtest`، `signal_validation_audit`، `test_source_benchmark`، `test_source_reconciliation`، و`test_news_data` ما دام وضع الاختبار مفعّلًا.
+كلها تعمل من `main` وحده، ويفرض القائمة `tests/test_workflows.py`. `site.yml` ينشر الموقع، و`alerts.yml` يفتح التنبيهات. لتجربة محرك دون الإنتاج: `analyze_symbols.yml`.
 
 ## ما يُفرض تقنيًا وما لا يُفرض
 | القيد | الآلية | القوة |

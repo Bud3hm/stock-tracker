@@ -1,0 +1,74 @@
+name: Run Alerts
+
+# يفتح Issue عند فشل التشغيل أو غيابه، ويغلقه عند عودته. GitHub يرسل إشعاره للمالك.
+# المستودع عام: لا يُكتب هنا إلا اسم التشغيل ورابطه.
+on:
+  workflow_run:
+    workflows: ["Financial Data Pipeline", "Price Data Pipeline"]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "41 17 * * *"
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  issues: write
+
+concurrency:
+  group: run-alerts
+
+jobs:
+  alert:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      NAME: ${{ github.event.workflow_run.name }}
+      RESULT: ${{ github.event.workflow_run.conclusion }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+    steps:
+      - name: Open or close the alert
+        run: |
+          set -euo pipefail
+          # raise <العنوان> <النص>، clear <العنوان>
+          find_issue() {
+            gh issue list --state open --limit 100 --json number,title \
+              | jq -r --arg title "$1" '[.[] | select(.title == $title)][0].number // empty'
+          }
+          raise() {
+            local number; number=$(find_issue "$1")
+            if [ -z "$number" ]; then
+              gh issue create --title "$1" --body "$2" --assignee "$OWNER"
+            else
+              echo "التنبيه مفتوح: #$number"
+            fi
+          }
+          clear_alert() {
+            local number; number=$(find_issue "$1")
+            if [ -n "$number" ]; then gh issue close "$number" --comment "عاد إلى العمل. $2"; fi
+          }
+          # check_age <الملف> <الاسم> <أقصى ساعات>
+          check_age() {
+            local last age
+            last=$(gh run list --workflow "$1" --status success --limit 1 --json createdAt --jq '.[0].createdAt // "2000-01-01T00:00:00Z"')
+            age=$(( ($(date +%s) - $(date -d "$last" +%s)) / 3600 ))
+            echo "$2: آخر نجاح قبل $age ساعة"
+            if [ "$age" -gt "$3" ]; then
+              raise "تنبيه: غاب $2" "آخر تشغيل ناجح: $last. قد يكون GitHub أوقف الجدول أو أخره."
+            else
+              clear_alert "تنبيه: غاب $2" "آخر نجاح: $last"
+            fi
+          }
+          if [ -n "$NAME" ]; then
+            case "$RESULT" in
+              success) clear_alert "تنبيه: فشل $NAME" "$RUN_URL" ;;
+              failure|timed_out|startup_failure) raise "تنبيه: فشل $NAME" "التفاصيل: $RUN_URL" ;;
+            esac
+          else
+            check_age main.yml "Financial Data Pipeline" 36
+            check_age price.yml "Price Data Pipeline" 80
+          fi

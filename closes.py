@@ -1,7 +1,10 @@
-"""إغلاق شهري معدل من Yahoo، وحساب الأشهر. مشترك بين التوقع والمستشار."""
+"""إغلاق شهري معدل من Yahoo، وحساب الأشهر. مشترك بين التوقع والمستشار وسجل القرارات."""
 
+import json
+import os
 import time
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import requests
 
@@ -21,6 +24,23 @@ def known_month(period_end):
 
 
 def get_closes(symbol, today):
+    """
+    مراحل التشغيل الواحد تقرأ النسخة نفسها من RUN_DATA_DIR، فيُسجل السعر الذي بُني عليه
+    القرار فعلًا لا سعر جُلب بعده. بلا المتغير يُجلب من Yahoo مباشرة.
+    """
+
+    folder = os.environ.get("RUN_DATA_DIR")
+    if not folder:
+        return fetch_closes(symbol, today)
+    saved = Path(folder) / f"{symbol}-{today.isoformat()}.json"
+    if not saved.exists():
+        closes = fetch_closes(symbol, today)
+        saved.parent.mkdir(parents=True, exist_ok=True)
+        saved.write_text(json.dumps(closes), encoding="utf-8")
+    return json.loads(saved.read_text(encoding="utf-8"))
+
+
+def fetch_closes(symbol, today):
     """إغلاق شهري معدل بالتوزيعات، كما في القياس. الشهر الحالي هو آخر سعر."""
 
     for attempt in range(3):
