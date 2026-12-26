@@ -7,10 +7,12 @@ import sys
 
 
 def config(url, key):
-    if not re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", url or ""):
+    # النسخ من المتصفح يضيف مسافة أو / في الآخر
+    url, key = (url or "").strip().removesuffix("/"), (key or "").strip()
+    if not re.fullmatch(r"https://[a-z0-9]+\.supabase\.co", url):
         raise ValueError("SITE_SUPABASE_URL غير صالح")
     # المفاتيح القديمة (eyJ) تُرفض كلها: anon وservice_role متشابهان شكلًا
-    if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key or ""):
+    if not re.fullmatch(r"sb_publishable_[A-Za-z0-9_-]+", key):
         raise ValueError("SITE_PUBLISHABLE_KEY يجب أن يبدأ بـ sb_publishable_")
     return (f"export const SUPABASE_URL = {json.dumps(url)};\n"
             f"export const PUBLISHABLE_KEY = {json.dumps(key)};\n")

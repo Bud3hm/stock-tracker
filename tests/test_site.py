@@ -69,11 +69,14 @@ def test_missing_table_does_not_fail_the_pipeline(load, capsys):
 def test_config_accepts_only_the_public_key():
     url = "https://abc.supabase.co"
     assert "sb_publishable_x" in config(url, "sb_publishable_x")
+    assert config(url + "/ ", " sb_publishable_x\n") == config(url, "sb_publishable_x")
     for bad in ("sb_secret_x", "eyJhbGciOi.x.y", "", None):
         with pytest.raises(ValueError):
             config(url, bad)
     with pytest.raises(ValueError):
         config("https://evil.example", "sb_publishable_x")
+    with pytest.raises(ValueError):
+        config(url + "/path", "sb_publishable_x")
 
 
 def test_page_cannot_inject_html_or_hold_a_key():
