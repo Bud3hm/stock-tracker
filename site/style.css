@@ -110,3 +110,6 @@ section > button { margin: 8px 0 16px; }
 .tabs.ask button { flex: 1 1 130px; }
 #why { width: 100%; }
 .tabs ~ h2, details + h2 { margin-top: 24px; }
+
+.source { display: block; font-size: .75rem; color: var(--ink-2); }
+.source.d { color: var(--bad); font-weight: 600; }

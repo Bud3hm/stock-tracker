@@ -17,6 +17,7 @@ import advisor
 import outlook
 import profit_model
 from forward_test import HORIZON_DAYS, forward_summary
+from quarter_history import read_history
 
 supabase = create_client(
     os.environ["SUPABASE_URL"],
@@ -30,7 +31,7 @@ STRONG_SCORE = 70
 
 METRICS = [
     "decision_score", "score_opportunity_score", "score_risk_score",
-    "data_quality_score", "valuation_price", "valuation_pe", "valuation_pb",
+    "data_quality_score", "valuation_price", "valuation_price_date", "valuation_pe", "valuation_pb",
     "valuation_pe_percentile", "valuation_earnings_yield", "valuation_fair_status",
     "valuation_fair_low", "valuation_fair_base", "valuation_fair_high",
     "valuation_sensitivity_rate", "valuation_sensitivity_growth",
@@ -246,6 +247,42 @@ def sector_lines(companies):
             "", "من مصدر واحد، ولا تدخل في الدرجة."] if lines else []
 
 
+def price_day(values):
+    """تاريخ السعر 2026-12-24، أو None إن لم يُحفظ."""
+
+    text = str(int(values.get("valuation_price_date") or 0))
+    return f"{text[:4]}-{text[4:6]}-{text[6:]}" if len(text) == 8 else None
+
+
+def price_line(companies):
+    days = sorted({day for *_, v in companies if (day := price_day(v))})
+    if not days:
+        return []
+    text = days[0] if len(days) == 1 else f"بين {days[0]} و{days[-1]}"
+    return ["", f"تاريخ الأسعار: **{text}**. السوق مغلق الجمعة والسبت."]
+
+
+def annual_lines(companies, histories):
+    """مجموع الأرباع مقابل السنوي في Yahoo. histories: {stock_id: read_history()}"""
+
+    if not histories:
+        return []
+    found = [(stock, row) for stock, *_ in companies
+             for row in (histories.get(stock["id"]) or {}).get("annual") or []]
+    lines = ["", "### فحص الأرباع القديمة", ""]
+    if not found:
+        return [*lines, "تعذر الفحص، أو لا توجد سنة مكتملة."]
+    wrong = [f for f in found if not f[1]["ok"]]
+    lines.append(f"مجموع الأرباع طابق الرقم السنوي في {len(found) - len(wrong)} من {len(found)}. "
+                 "هذا لا يثبت أن كل ربع وحده صحيح.")
+    if wrong:
+        lines += ["", "| الشركة | السنة | البند | مجموع الأرباع (مليون) | السنوي (مليون) | الفرق |",
+                  "|---|---|---|---|---|---|"]
+    return lines + [
+        f"| {cell(stock['company_name'])} | {r['year']} | {r['item']} | {number(r['quarters'] / 1e6, 1)} "
+        f"| {number(r['annual'] / 1e6, 1)} | {number(r['gap'], 1, '%')} |" for stock, r in wrong]
+
+
 def recent_news(since):
     rows = fetch_all(
         lambda: supabase.table("company_news")
@@ -285,7 +322,7 @@ def notes(values):
     return "، ".join(found)
 
 
-def build_report(companies, news, now, trust=None, evidence=None, forward=None):
+def build_report(companies, news, now, trust=None, evidence=None, forward=None, histories=None):
     """companies: [(stock, period, values)]، trust: {stock_id: DataTrust}"""
 
     trust = trust or {}
@@ -318,10 +355,12 @@ def build_report(companies, news, now, trust=None, evidence=None, forward=None):
     if missing:
         lines += ["", f"بلا درجة: {'، '.join(missing)}"]
 
+    lines += price_line(companies)
     lines += valuation_lines(companies)
     lines += advisor_lines(companies)
     lines += outlook_lines(companies)
     lines += sector_lines(companies)
+    lines += annual_lines(companies, histories)
     lines += confidence_lines(companies, trust, evidence, forward)
     lines += ["", f"### أحداث آخر {NEWS_DAYS} يومًا", ""]
     if news is None:
@@ -367,8 +406,14 @@ def run_daily_report():
             print(f"::warning::تعذرت قراءة statement_checks: {error}", flush=True)
             break
 
+    histories = {}
+    try:
+        histories = {s["id"]: read_history(supabase, s["id"]) for s in stocks}
+    except Exception as error:   # فحص إضافي: لا يوقف التقرير
+        print(f"::warning::تعذر فحص الأرباع القديمة: {error}", flush=True)
+
     report = build_report(
-        companies, news, now, trust, load_evidence(), forward_summary())
+        companies, news, now, trust, load_evidence(), forward_summary(), histories)
     path = os.environ.get("GITHUB_STEP_SUMMARY")
     if path:
         with open(path, "a", encoding="utf-8") as file:

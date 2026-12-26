@@ -11,35 +11,19 @@ import advisor
 import daily_report as report
 import outlook
 import profit_model
-from common import fetch_all
 from confidence import load_evidence, missing_needs, model_coverage
 from fair_value import REASONS
 from forward_test import advice_summary, forward_summary
+from quarter_history import read_history
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 EXCEPTIONAL = next(k for k, v in REASONS.items() if v == "ربح استثنائي")
-QUARTERS_SHOWN = 8
-STATEMENT_ITEMS = {"quarterlyTotalRevenue": "revenue", "quarterlyNetIncome": "net_income"}
 
 
 def clean(value, digits=2):
     if value is None or not math.isfinite(value):
         return None
     return round(value, digits)
-
-
-def quarters(stock_id):
-    rows = fetch_all(
-        lambda: report.supabase.table("financial_statements")
-        .select("metric,period_end,value").eq("stock_id", stock_id)
-        .in_("metric", list(STATEMENT_ITEMS)),
-        ("period_end", "metric"))
-    found = {}
-    for row in rows:
-        if row["value"] is not None:
-            found.setdefault(str(row["period_end"])[:10], {})[
-                STATEMENT_ITEMS[row["metric"]]] = float(row["value"])
-    return [{"period": p, **found[p]} for p in sorted(found)[-QUARTERS_SHOWN:]]
 
 
 def safe_url(url):
@@ -99,7 +83,8 @@ def company_view(stock, period, values, trust):
             for key, title in report.SECTOR_METRICS.items() if key in values],
         "verified": clean(trust.verified, 0) if trust else None,
         "latest_verified": clean(trust.latest_verified, 0) if trust else None,
-        "note": report.notes(values), "quarters": quarters(stock["id"]),
+        "price_date": report.price_day(values),
+        "note": report.notes(values), "history": read_history(report.supabase, stock["id"]),
     }
 
 

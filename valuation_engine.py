@@ -229,6 +229,8 @@ def analyze(stock, today):
         values["valuation_shares_estimate"], period)
     values.update(fair.values or dict.fromkeys(FAIR_NAMES))
     values["valuation_fair_status"] = fair.status
+    # رقم بصيغة 20261224: الجدول يقبل الأرقام فقط
+    values["valuation_price_date"] = int(price_day.strftime("%Y%m%d"))
 
     save_valuation(stock["id"], period, values)
     print(

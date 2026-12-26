@@ -43,8 +43,9 @@ def test_snapshot_is_complete_and_safe(load):
     assert len(saved) == 1 and saved[0]["snapshot_date"]
     json.dumps(payload, allow_nan=False)
     bank, loss, unknown = payload["companies"]
-    assert bank["fair"]["low"] == 20.9 and bank["quarters"] == [
-        {"period": PERIOD, "net_income": 1.5e9}]
+    assert bank["fair"]["low"] == 20.9 and bank["history"] == {
+        "periods": [PERIOD[:7]], "items": {"net_income": {"values": [1.5e9], "marks": [None]}},
+        "annual": []}
     assert bank["sector_metrics"] == [{"title": "التكلفة إلى الدخل", "value": 30.45}]
     assert loss["fair"] is None and loss["fair_reason"] == "خسارة"
     # بلا بيانات تبقى ظاهرة وناقصة، لا صفرًا
