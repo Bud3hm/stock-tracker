@@ -3,7 +3,7 @@ const {chromium,devices}=require('playwright'),fs=require('fs'),http=require('ht
 // payload.json ناتج site_publish.publish() وفيه خبران أحدهما بعنوان HTML والآخر برابط javascript:
 const S=process.argv[3]+'/',R=require('path').join(__dirname,'../site/');
 const payload=JSON.parse(fs.readFileSync(process.argv[2]));
-const alertOn=payload.companies.find(c=>c.advice?.level==='strong'&&c.advice.proven);payload.news=[...(payload.news??[]),{symbol:alertOn.symbol,company:alertOn.name,event:'نظامي',date:'2026-12-20',title:'خبر نظامي تجريبي',url:null}];
+const alertOn=payload.companies.find(c=>c.advice?.level==='good'&&c.advice.proven);payload.news=[...(payload.news??[]),{symbol:alertOn.symbol,company:alertOn.name,event:'نظامي',date:'2026-12-20',title:'خبر نظامي تجريبي',url:null}];
 const T={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 const srv=http.createServer((q,r)=>{const f=q.url==='/'?'index.html':q.url.slice(1);
  if(f==='config.js'){r.setHeader('content-type','text/javascript');return r.end('export const SUPABASE_URL="https://test.supabase.co";export const PUBLISHABLE_KEY="sb_publishable_x";');}
@@ -27,7 +27,7 @@ const ok=(n,c)=>{console.log(c?'ok  ':'FAIL',n);if(!c)process.exitCode=1};
  await p.click('text=نسب الثقة');await p.waitForTimeout(100);await p.screenshot({path:S+'s4.png',fullPage:true});
  let bad=[];for(const c of payload.companies){await p.goto('http://localhost:8099/#/company/'+c.symbol);await p.waitForTimeout(30);const t=await p.textContent('main');if(!t.includes(c.name)||/NaN|undefined|null/.test(t)||(await p.innerHTML('main')).includes('NaN'))bad.push(c.symbol);}ok('all 21 company pages '+bad,!bad.length);
  // القرار: خارج السهم، ثم داخل بربح، ثم داخل بخسارة، ثم المحفظة
- const strong=payload.companies.find(c=>c.advice?.level==='strong'&&c.advice.proven),weak=payload.companies.find(c=>c.advice?.level==='weak');
+ const strong=payload.companies.find(c=>c.advice?.level==='good'&&c.advice.proven),weak=payload.companies.find(c=>c.advice?.level==='weak');
  await p.goto('http://localhost:8099/#/company/'+strong.symbol);await p.waitForSelector('.decision');ok('news alert beside decision',(await p.textContent('main section')).includes('خبر يحتاج انتباهك'));ok('entry decision',(await p.textContent('.decision')).includes('ادخل تدريجيًا'));
  await p.fill('#budget','30000');ok('tranches',(await p.textContent('main')).includes('كل ثلث'));
  ok('explains with numbers',/درجتها/.test(await p.textContent('main'))&&/المجموع/.test(await p.textContent('main')));for(const q of ['ما الذي يغيّره؟','ما أكبر خطر؟','هل أثق في النسبة؟']){await p.click('text='+q);const t=await p.locator('.ask + div').first().textContent();ok('answer '+q,t.length>40&&!/undefined|NaN|null/.test(t));}

@@ -6,7 +6,7 @@ const p = (value, digits = 0) => `\u2066${value.toLocaleString("en-US", { maximu
 const has = (value) => value !== null && value !== undefined;
 const mark = (value) => has(value) && value !== 0 ? (value > 0 ? "\u2066+1\u2069" : "\u2066-1\u2069") : "0";
 const QUARTERS = { 1: "جيد", 0: "متساوٍ", "-1": "سيئ" };
-const LEVEL = { strong: "قوي", good: "جيد", neutral: "محايد", weak: "ضعيف", bad: "سيئ" };
+const LEVEL = { good: "جيد", neutral: "محايد", weak: "ضعيف", bad: "سيئ" };
 const negative = (level) => level === "weak" || level === "bad";
 
 function reasons(c, limits) {
@@ -14,8 +14,8 @@ function reasons(c, limits) {
   const lines = [
     `قوة الشركة ${mark(s.score)}: درجتها ${n(c.score)} من 100. القوي فوق ${n(limits[1])}، والضعيف حتى ${n(limits[0])}.`,
     has(s.profit)
-      ? `الأرباح القادمة ${mark(s.profit)}: احتمال تحسن ربح الربع القادم ${p(o.profit_1)}، لأن آخر 4 أرباع كانت ${o.quarters.map((q) => QUARTERS[q]).join("، ")} (الأحدث أولًا).`
-      : "الأرباح القادمة 0: لا نسبة، لأن الأرباع ناقصة أو نمطها نادر.",
+      ? `الأرباح القادمة ${mark(s.profit)}: احتمال تحسن ربح الربع القادم ${p(o.profit_1)}${o.sure ? " (توقع واثق)" : " (ترجيح)"}. ${o.quarters ? `آخر 4 أرباع: ${o.quarters.map((q) => QUARTERS[q]).join("، ")} (الأحدث أولًا). ` : ""}وأهم ما يحدده مقارنة الربح الحالي بربح الربع نفسه من السنة السابقة.`
+      : "الأرباح القادمة 0: لا نسبة، لأن الأرباع أو السعر ناقص.",
     `اتجاه السهم ${mark(s.trend)}: سعره ${a.trend_gap >= 0 ? "أعلى" : "أقل"} من متوسط آخر 10 أشهر بنسبة ${p(Math.abs(a.trend_gap), 1)}. يُحسب صاعدًا أو هابطًا بعد 3%.`,
     has(a.price_gap)
       ? `السعر مقارنة بأرباحها ${mark(s.price)}: ${a.price_gap >= 0 ? "أغلى" : "أرخص"} من المعتاد في تاريخها بنسبة ${p(Math.abs(a.price_gap))}. يُحسب غاليًا أو رخيصًا بعد 15%.`
@@ -29,7 +29,7 @@ function changes(c) {
   if (has(a.trend_up) && s.trend < 1) lines.push(`يتحسن الاتجاه إذا تجاوز السهم ${n(a.trend_up, 2)} هذا الشهر.`);
   if (has(a.trend_down) && s.trend > -1) lines.push(`يسوء الاتجاه إذا نزل تحت ${n(a.trend_down, 2)} هذا الشهر.`);
   lines.push(s.profit === 1 ? "إعلان ربع سيئ قد يقلب إشارة الأرباح." : "إعلان ربع جيد قد يحسن إشارة الأرباح.");
-  lines.push("القوي يحتاج 3 نقاط، والجيد نقطة، والمحايد صفر، والضعيف سالب 1 أو 2. وتغير السعر قد يحرك أكثر من إشارة.");
+  lines.push("الجيد يحتاج نقطة فأكثر، والمحايد صفر، والضعيف سالب 1 أو 2، والسيئ أقل. وتغير السعر قد يحرك أكثر من إشارة.");
   return lines;
 }
 

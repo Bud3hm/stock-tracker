@@ -4,9 +4,8 @@
 export const LIMITS = [10, 15, 20];
 
 const ENTRY = {
-  strong: ["ادخل تدريجيًا", "buy", "قسّم مبلغك 3 أجزاء: ثلث الآن، وثلث بعد شهر إذا بقي القرار قويًا أو جيدًا، وثلث بعد إعلان الربع القادم إذا بقي كذلك."],
-  good: ["ادخل بجزء صغير", "buy", "ثلث المبلغ فقط الآن. زد إذا صار القرار قويًا، أو بقي جيدًا بعد إعلان الربع القادم."],
-  neutral: ["انتظر", "wait", "لا أفضلية واضحة. راقبه حتى يصير القرار جيدًا أو قويًا."],
+  good: ["ادخل تدريجيًا", "buy", "قسّم مبلغك 3 أجزاء: ثلث الآن، وثلث بعد شهر إذا بقي القرار جيدًا، وثلث بعد إعلان الربع القادم إذا بقي كذلك."],
+  neutral: ["انتظر", "wait", "لا أفضلية واضحة. راقبه حتى يصير القرار جيدًا."],
   weak: ["لا تدخل الآن", "stop", "الإشارات السلبية أكثر. راجعه بعد إعلان الربع القادم."],
   bad: ["ابتعد", "stop", "أغلب الإشارات سلبية."],
 };
@@ -24,7 +23,7 @@ export function entry(level) {
 }
 
 export function holding(level, gain, limit, evidence) {
-  const bad = level === "weak" || level === "bad", up = level === "strong" || level === "good";
+  const bad = level === "weak" || level === "bad", up = level === "good";
   const after = evidence.gain_10, loss = evidence.loss[limit];
   if (gain <= -limit) {
     const fact = `بعد خسارة ${limit}% عاد السهم إلى سعر الشراء خلال 6 أشهر في ${loss["6"].back_to_entry}% من الحالات، وخلال سنة في ${loss["12"].back_to_entry}%.`;
@@ -40,8 +39,7 @@ export function holding(level, gain, limit, evidence) {
   }
   if (bad) return { title: "خفف النصف", tone: "stop", plan: "الإشارات السلبية أكثر. اخرج من الباقي إذا صار القرار سيئًا أو وصلت حد خسارتك." };
   if (gain < 0) return { title: "احتفظ ولا تزد", tone: "wait", plan: `لا تزد وأنت خاسر لتخفض متوسط السعر. حد الخروج عند ${limit}%.` };
-  if (level === "strong") return { title: "احتفظ، ويمكنك الزيادة", tone: "buy", plan: "زد بثلث مركزك كحد أعلى، ثم انتظر إعلان الربع القادم." };
-  return { title: "احتفظ ولا تزد", tone: "wait", plan: level === "good" ? "زد فقط إذا صار القرار قويًا." : "انتظر. خفف إذا صار القرار ضعيفًا." };
+  return { title: "احتفظ ولا تزد", tone: "wait", plan: level === "good" ? "الدفعات التي خططت لها فقط. زد فوقها بعد ربح 10% إذا بقي القرار جيدًا." : "انتظر. خفف إذا صار القرار ضعيفًا." };
 }
 
 export const gainOf = (price, cost) => 100 * (price / cost - 1);

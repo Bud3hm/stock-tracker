@@ -10,12 +10,13 @@ from datetime import datetime, timedelta, timezone
 import advisor
 import daily_report as report
 import outlook
+import profit_model
 from common import fetch_all
 from confidence import load_evidence, missing_needs, model_coverage
 from fair_value import REASONS
 from forward_test import advice_summary, forward_summary
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 EXCEPTIONAL = next(k for k, v in REASONS.items() if v == "ربح استثنائي")
 QUARTERS_SHOWN = 8
 STATEMENT_ITEMS = {"quarterlyTotalRevenue": "revenue", "quarterlyNetIncome": "net_income"}
@@ -52,7 +53,7 @@ def outlook_view(values):
     return {
         "quarters": None if None in states else [int(s) for s in states],
         "profit_1": clean(profit, 0), "profit_2": clean(values.get("outlook_profit_2"), 0),
-        "stance": outlook.stance(profit),
+        "stance": outlook.stance(profit), "sure": profit_model.is_sure(profit),
         "price": [
             {"months": months, **{k: clean(values.get(f"outlook_price_{months}_{k}"))
                                   for k in ("low", "mid", "high")}}
@@ -139,7 +140,7 @@ def build_payload(stocks, now):
             "signal_companies": evidence.get("companies"),
             "out_of_sample": evidence.get("sample") == "out_of_sample",
             "valuation": evidence.get("valuation_range_3m"),
-            "outlook": outlook.load_table()["check"],
+            "outlook": outlook.load_table()["check"], "profit": profit_model.load_model()["check"],
             "advisor": advisor.load_table(),
             "score_limits": outlook.load_table()["score_limits"],
             "forward": forward_summary(), "advice_forward": advice_summary(),

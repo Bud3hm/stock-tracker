@@ -9,35 +9,20 @@
 import json
 import os
 import statistics
-import time
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
-import requests
-
 import outlook
+from closes import get_closes, known_month, shift
 from common import fetch_all, finish_run
 from fair_value import trailing_sums
 
 TABLE_FILE = Path(__file__).with_name("advisor_table.json")
-CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range=5y&interval=1mo"
 SIGNALS = ("score", "profit", "trend", "price")
 DETAILS = ("trend_gap", "price_gap", "trend_up", "trend_down")   # للتفسير فقط
 NAMES = ["advisor_points"] + [f"advisor_{name}" for name in SIGNALS + DETAILS]
 TREND_MONTHS, TREND_MIN, TREND_GAP = 10, 8, 0.03
 CHEAP_MONTHS, CHEAP_MIN, CHEAP_GAP = 48, 18, 0.15
-STALE_DAYS = 15
-
-
-def shift(month, count):
-    index = int(month[:4]) * 12 + int(month[5:7]) - 1 + count
-    return f"{index // 12}-{index % 12 + 1:02d}"
-
-
-def known_month(period_end):
-    """أول شهر تكون فيه قوائم الربع معلنة: بعد شهرين، و3 للربع الرابع."""
-
-    return shift(period_end[:7], 3 if period_end[5:7] == "12" else 2)
 
 
 def side(value, gap):
@@ -120,35 +105,13 @@ def points(found):
 
 
 def level(total):
-    return ("strong" if total >= 3 else "good" if total >= 1 else "neutral" if total == 0
+    # فصل +3 و+4 لم يثبت أنه أفضل من +1 و+2، فهما مستوى واحد
+    return ("good" if total >= 1 else "neutral" if total == 0
             else "weak" if total >= -2 else "bad")
 
 
 def load_table(path=TABLE_FILE):
     return json.loads(Path(path).read_text(encoding="utf-8"))
-
-
-def get_closes(symbol, today):
-    """إغلاق شهري معدل بالتوزيعات، كما في القياس. الشهر الحالي هو آخر سعر."""
-
-    for attempt in range(3):
-        response = requests.get(
-            CHART_URL.format(symbol), headers={"User-Agent": "Mozilla/5.0"}, timeout=20)
-        if response.status_code == 200:
-            break
-        time.sleep(2 * (attempt + 1))
-    response.raise_for_status()
-    result = response.json()["chart"]["result"][0]
-    if result["meta"].get("symbol", symbol) != symbol:
-        raise ValueError(f"Yahoo أعاد رمزًا آخر: {result['meta']['symbol']}")
-
-    def day(stamp):
-        return datetime.fromtimestamp(stamp + 3 * 3600, timezone.utc).date()
-
-    if today - day(result["meta"]["regularMarketTime"]) > timedelta(days=STALE_DAYS):
-        raise ValueError("آخر سعر قديم")
-    closes = result["indicators"]["adjclose"][0]["adjclose"]
-    return {day(s).isoformat()[:7]: c for s, c in zip(result["timestamp"], closes) if c}
 
 
 def analyze(supabase, stock, limits, today):

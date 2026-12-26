@@ -4,126 +4,106 @@
  "from": "2021-12-31",
  "to": "2026-06-30",
  "levels": {
-  "strong": {
-   "3": {
-    "beat": 54,
-    "up": 35,
-    "mean": -2.6,
-    "cases": 188
-   },
-   "6": {
-    "beat": 65,
-    "up": 37,
-    "mean": -1.9,
-    "cases": 147
-   },
-   "12": {
-    "beat": 68,
-    "up": 38,
-    "mean": -4.0,
-    "cases": 96
-   }
-  },
   "good": {
    "3": {
-    "beat": 57,
+    "beat": 58,
     "up": 44,
     "mean": 1.2,
-    "cases": 1036
+    "cases": 1171
    },
    "6": {
-    "beat": 57,
-    "up": 43,
-    "mean": 2.4,
-    "cases": 977
+    "beat": 60,
+    "up": 44,
+    "mean": 2.8,
+    "cases": 1077
    },
    "12": {
     "beat": 58,
     "up": 43,
-    "mean": 7.5,
-    "cases": 878
+    "mean": 7.3,
+    "cases": 940
    }
   },
   "neutral": {
    "3": {
     "beat": 51,
     "up": 37,
-    "mean": -2.4,
-    "cases": 619
+    "mean": -2.9,
+    "cases": 649
    },
    "6": {
-    "beat": 50,
-    "up": 38,
-    "mean": -2.0,
-    "cases": 596
+    "beat": 49,
+    "up": 37,
+    "mean": -3.4,
+    "cases": 622
    },
    "12": {
     "beat": 48,
-    "up": 38,
-    "mean": -1.1,
-    "cases": 550
+    "up": 37,
+    "mean": -2.5,
+    "cases": 572
    }
   },
   "weak": {
    "3": {
-    "beat": 45,
-    "up": 35,
-    "mean": -3.8,
-    "cases": 1153
+    "beat": 44,
+    "up": 34,
+    "mean": -3.9,
+    "cases": 1171
    },
    "6": {
     "beat": 45,
     "up": 32,
-    "mean": -6.0,
-    "cases": 1107
+    "mean": -5.9,
+    "cases": 1122
    },
    "12": {
-    "beat": 47,
+    "beat": 48,
     "up": 34,
-    "mean": -3.9,
-    "cases": 998
+    "mean": -3.7,
+    "cases": 999
    }
   },
   "bad": {
    "3": {
-    "beat": 44,
+    "beat": 45,
     "up": 38,
-    "mean": -1.0,
-    "cases": 494
+    "mean": -1.1,
+    "cases": 499
    },
    "6": {
-    "beat": 41,
-    "up": 34,
-    "mean": -4.8,
-    "cases": 462
+    "beat": 42,
+    "up": 33,
+    "mean": -4.9,
+    "cases": 468
    },
    "12": {
-    "beat": 38,
+    "beat": 37,
     "up": 24,
-    "mean": -9.7,
-    "cases": 365
+    "mean": -9.6,
+    "cases": 376
    }
   }
  },
  "check": {
   "3": {
-   "gap": 12.1,
-   "low": 6.2,
-   "high": 18.2,
+   "gap": 13.8,
+   "low": 8.8,
+   "high": 19.5,
    "dates": 19,
-   "dates_better": 13
+   "dates_better": 14
   },
   "6": {
-   "gap": 14.7,
-   "low": 9.0,
-   "high": 21.2,
+   "gap": 15.7,
+   "low": 10.1,
+   "high": 22.1,
    "dates": 18,
-   "dates_better": 15
+   "dates_better": 16
   },
   "12": {
-   "gap": 14.1,
-   "low": 9.0,
-   "high": 19.7,
+   "gap": 13.4,
+   "low": 8.1,
+   "high": 19.0,
    "dates": 16,
    "dates_better": 14
   }
@@ -131,54 +111,54 @@
  "models": {
   "standard": {
    "cases": 2689,
-   "gap": 12.8,
-   "low": 5.7,
-   "high": 21.3
+   "gap": 13.5,
+   "low": 6.2,
+   "high": 21.8
   },
   "bank": {
    "cases": 162,
    "gap": 39.4,
-   "low": -1.7,
-   "high": 62.0
+   "low": 0.0,
+   "high": 58.3
   },
   "insurance": {
    "cases": 438,
-   "gap": 11.5,
-   "low": -7.2,
-   "high": 32.7
+   "gap": 15.9,
+   "low": -2.4,
+   "high": 37.2
   }
  },
  "gain_10": {
   "good": {
    "6": {
-    "cases": 949,
+    "cases": 960,
     "up": 45,
-    "mean": 4.6,
+    "mean": 4.5,
     "back_to_entry": 97,
     "below_entry": 39
    },
    "12": {
-    "cases": 845,
-    "up": 50,
-    "mean": 13.2,
+    "cases": 853,
+    "up": 49,
+    "mean": 12.7,
     "back_to_entry": 98,
-    "below_entry": 49
+    "below_entry": 50
    }
   },
   "bad": {
    "6": {
-    "cases": 316,
-    "up": 28,
-    "mean": -8.8,
+    "cases": 301,
+    "up": 29,
+    "mean": -8.9,
     "back_to_entry": 97,
-    "below_entry": 58
+    "below_entry": 59
    },
    "12": {
-    "cases": 276,
-    "up": 29,
-    "mean": -6.6,
+    "cases": 262,
+    "up": 31,
+    "mean": -5.6,
     "back_to_entry": 97,
-    "below_entry": 72
+    "below_entry": 73
    }
   }
  },
