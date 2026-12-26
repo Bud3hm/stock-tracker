@@ -22,7 +22,8 @@ from fair_value import trailing_sums
 TABLE_FILE = Path(__file__).with_name("advisor_table.json")
 CHART_URL = "https://query1.finance.yahoo.com/v8/finance/chart/{}?range=5y&interval=1mo"
 SIGNALS = ("score", "profit", "trend", "price")
-NAMES = ["advisor_points"] + [f"advisor_{name}" for name in SIGNALS]
+DETAILS = ("trend_gap", "price_gap", "trend_up", "trend_down")   # للتفسير فقط
+NAMES = ["advisor_points"] + [f"advisor_{name}" for name in SIGNALS + DETAILS]
 TREND_MONTHS, TREND_MIN, TREND_GAP = 10, 8, 0.03
 CHEAP_MONTHS, CHEAP_MIN, CHEAP_GAP = 48, 18, 0.15
 STALE_DAYS = 15
@@ -43,11 +44,28 @@ def side(value, gap):
     return (value > gap) - (value < -gap)
 
 
-def trend_signal(closes, month):
+def recent_closes(closes, month):
     recent = [closes[m] for m in (shift(month, -i) for i in range(TREND_MONTHS)) if m in closes]
-    if month not in closes or len(recent) < TREND_MIN:
+    return recent if month in closes and len(recent) >= TREND_MIN else None
+
+
+def trend_gap(closes, month):
+    recent = recent_closes(closes, month)
+    return None if recent is None else closes[month] / statistics.mean(recent) - 1
+
+
+def trend_signal(closes, month):
+    gap = trend_gap(closes, month)
+    return None if gap is None else side(gap, TREND_GAP)
+
+
+def trend_price(closes, month, gap):
+    """السعر الذي يصل به الشهر الحالي إلى هذا البعد عن المتوسط، وهو نفسه ضمن المتوسط."""
+
+    recent = recent_closes(closes, month)
+    if recent is None:
         return None
-    return side(closes[month] / statistics.mean(recent) - 1, TREND_GAP)
+    return (1 + gap) * (sum(recent) - closes[month]) / (len(recent) - 1 - gap)
 
 
 def earnings_multiple(closes, sums, month):
@@ -60,17 +78,25 @@ def earnings_multiple(closes, sums, month):
     return closes[month] / income if income > 0 else -1.0
 
 
-def price_signal(closes, sums, month):
+def price_gap(closes, sums, month):
+    """بُعد مكرر الربح عن وسيط تاريخه. None = خسارة أو تاريخ قصير."""
+
     now = earnings_multiple(closes, sums, month)
-    if now is None:
+    if now is None or now < 0:
         return None
-    if now < 0:
-        return -1
     history = [v for v in (earnings_multiple(closes, sums, shift(month, -i))
                            for i in range(CHEAP_MONTHS)) if v and v > 0]
     if len(history) < CHEAP_MIN:
         return None
-    return -side(now / statistics.median(history) - 1, CHEAP_GAP)
+    return now / statistics.median(history) - 1
+
+
+def price_signal(closes, sums, month):
+    now = earnings_multiple(closes, sums, month)
+    if now is not None and now < 0:
+        return -1
+    gap = price_gap(closes, sums, month)
+    return None if gap is None else -side(gap, CHEAP_GAP)
 
 
 def signals(score, limits, chance, closes, sums, month):
@@ -146,8 +172,13 @@ def analyze(supabase, stock, limits, today):
     values, problem = dict.fromkeys(NAMES), None
     try:
         closes = get_closes(stock["symbol"], today)
+        month, sums = max(closes), trailing_sums(income)
         found = signals(latest.get("decision_score"), limits, latest.get("outlook_profit_1"),
-                        closes, trailing_sums(income), max(closes))
+                        closes, sums, month)
+        gaps = {"trend_gap": trend_gap(closes, month), "price_gap": price_gap(closes, sums, month)}
+        values.update({f"advisor_{k}": None if v is None else 100 * v for k, v in gaps.items()},
+                      advisor_trend_up=trend_price(closes, month, TREND_GAP),
+                      advisor_trend_down=trend_price(closes, month, -TREND_GAP))
         values.update({f"advisor_{k}": v for k, v in found.items()},
                       advisor_points=points(found))
     except Exception as error:   # يُمسح القرار القديم ثم يُبلغ عن الخطأ

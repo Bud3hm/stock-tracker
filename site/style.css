@@ -106,3 +106,7 @@ section > .filters { margin-top: 0; }
 section label { font-size: .875rem; color: var(--ink-2); }
 section div > input[type="number"] { width: 100%; }
 section > button { margin: 8px 0 16px; }
+.tabs.ask { flex-wrap: wrap; margin-top: 12px; }
+.tabs.ask button { flex: 1 1 130px; }
+#why { width: 100%; }
+.tabs ~ h2, details + h2 { margin-top: 24px; }

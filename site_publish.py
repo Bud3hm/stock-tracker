@@ -15,7 +15,7 @@ from confidence import load_evidence, missing_needs, model_coverage
 from fair_value import REASONS
 from forward_test import forward_summary
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 EXCEPTIONAL = next(k for k, v in REASONS.items() if v == "ربح استثنائي")
 QUARTERS_SHOWN = 8
 STATEMENT_ITEMS = {"quarterlyTotalRevenue": "revenue", "quarterlyNetIncome": "net_income"}
@@ -67,7 +67,8 @@ def advice_view(values, model, table):
     # رخص السهم مضلل إن كان ربح آخر سنة غير متكرر. لم يُقس أثره، فيُعرض ولا يغير النقاط
     caution = ("ربح آخر سنة استثنائي وقد لا يتكرر، فالسهم قد يبدو أرخص وأقوى مما هو. راجعه قبل الدخول."
                if values.get("valuation_fair_status") == EXCEPTIONAL else None)
-    return {"caution": caution, "points": int(total), "level": advisor.level(total),
+    return {**{name: clean(values.get(f"advisor_{name}")) for name in advisor.DETAILS},
+            "caution": caution, "points": int(total), "level": advisor.level(total),
             "proven": (table["models"].get(model, {}).get("low") or 0) > 0,
             "signals": {name: clean(values.get(f"advisor_{name}"), 0) for name in advisor.SIGNALS}}
 
@@ -140,6 +141,7 @@ def build_payload(stocks, now):
             "valuation": evidence.get("valuation_range_3m"),
             "outlook": outlook.load_table()["check"],
             "advisor": advisor.load_table(),
+            "score_limits": outlook.load_table()["score_limits"],
             "forward": forward_summary(),
         },
     }

@@ -1,8 +1,10 @@
-import { LIMITS, SIGNALS, chance, entry, gainOf, holding, signalText, tranches } from "./advice.js";
+import { LIMITS, chance, entry, gainOf, holding, tranches } from "./advice.js";
+import { ACTIONS, followed, habitLines, habits, questions } from "./explain.js";
 import { PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
 const STORE = "stock-monitor-session";
-const SCHEMA = 3;
+const SCHEMA = 4;
+const JOURNAL = "stock-monitor-journal";
 const HOLDINGS = "stock-monitor-holdings";
 const MODELS = { standard: "عادي", bank: "بنك", insurance: "تأمين" };
 const STALE_HOURS = 48;
@@ -177,6 +179,47 @@ function readHoldings() {
 }
 const saveHoldings = (value) => localStorage.setItem(HOLDINGS, JSON.stringify(value));
 
+function readJournal() {
+  try { const rows = JSON.parse(localStorage.getItem(JOURNAL)); return Array.isArray(rows) ? rows : []; } catch { return []; }
+}
+const saveJournal = (rows) => localStorage.setItem(JOURNAL, JSON.stringify(rows));
+
+function askView(c) {
+  const answer = h("div", { role: "status" });
+  const list = questions(c, evidence(), data.confidence.score_limits);
+  const buttons = list.map(([title, lines]) => h("button", { type: "button", "aria-pressed": "false", onclick: (event) => {
+    buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === event.currentTarget)));
+    answer.replaceChildren(h("ul", { class: "plain" }, lines.map((line) => h("li", {}, line)))); } }, title));
+  buttons[0].click();
+  return [h("h2", {}, "اسأل عن القرار"), h("div", { class: "tabs ask" }, ...buttons), answer];
+}
+
+function journalForm(c, current) {
+  const done = h("p", { class: "muted small", role: "status" });
+  const why = h("input", { type: "text", id: "why", maxlength: "200" });
+  const save = (action) => {
+    const now = current();
+    saveJournal([...readJournal(), { ...now, action, symbol: c.symbol, price: c.price,
+      date: new Date().toISOString(), why: why.value.trim() }]);
+    why.value = "";
+    done.textContent = `سُجل: ${ACTIONS[action]} بسعر ${num(c.price, 2)}. تجده في محفظتي.`;
+  };
+  return h("details", {}, h("summary", {}, "ماذا فعلت؟ سجّله ليتعلم الموقع أسلوبك"),
+    h("label", { for: "why" }, "السبب (اختياري)"), h("div", {}, why),
+    h("div", { class: "tabs ask" }, Object.entries(ACTIONS).map(([id, text]) => h("button", { type: "button", onclick: () => save(id) }, text))), done);
+}
+
+function habitsView() {
+  const rows = readJournal(), prices = Object.fromEntries(data.companies.map((c) => [c.symbol, c.price]));
+  const names = Object.fromEntries(data.companies.map((c) => [c.symbol, c.name]));
+  if (!rows.length) return h("section", {}, h("h2", {}, "أسلوبي"), h("p", {}, "سجّل ما فعلته من صفحة أي شركة، وسأقارن قراراتك بالنظام وبما حدث بعدها."));
+  return h("section", {}, h("h2", {}, "أسلوبي"),
+    h("ul", { class: "plain" }, habitLines(habits(rows, prices, Date.now())).map((line) => h("li", {}, line))),
+    h("details", {}, h("summary", {}, "كل قراراتي"), h("ul", { class: "plain" }, rows.map((e, i) => h("li", {},
+      `${ltr(e.date.slice(0, 10))}: ${ACTIONS[e.action]} ${names[e.symbol] ?? e.symbol} بسعر ${num(e.price, 2)}. قال النظام: ${e.advice}${followed(e) ? "" : " (خالفته)"}.${e.why ? ` السبب: ${e.why}` : ""} `,
+      h("button", { type: "button", onclick: () => { saveJournal(readJournal().filter((_, k) => k !== i)); render(); } }, "حذف"))).reverse())));
+}
+
 const proven = (c) => c.advice?.proven;
 const evidence = () => data.confidence.advisor;
 
@@ -206,10 +249,12 @@ function adviceView(c) {
   const outside = h("div", {}, budgetBox), inside = h("div", { class: "filters" }, costBox, sharesBox);
   const tabs = [["out", "لست داخلًا"], ["in", "أنا داخل"]].map(([id, text]) =>
     h("button", { type: "button", "aria-pressed": "false", onclick: () => pick(id) }, text));
-  let mode = mine ? "in" : "out";
+  let mode = mine ? "in" : "out", current = null;
   const clear = h("button", { type: "button", onclick: () => {
     const now = readHoldings(); delete now.stocks[c.symbol]; saveHoldings(now);
     cost.value = shares.value = ""; draw(); } }, "احذف السهم من محفظتي");
+
+  const form = journalForm(c, () => current);
 
   function draw() {
     let result, extra = [];
@@ -221,7 +266,7 @@ function adviceView(c) {
       else if (money > 0 && result.tone === "buy") extra.push(h("p", {}, "المبلغ لا يكفي لثلاث دفعات."));
     } else {
       const paid = Number(cost.value), count = Number(shares.value), now = readHoldings();
-      if (!(paid > 0)) { out.replaceChildren(h("p", {}, "اكتب سعر شرائك ليظهر القرار.")); return; }
+      if (!(paid > 0)) { form.hidden = true; out.replaceChildren(h("p", {}, "اكتب سعر شرائك ليظهر القرار.")); return; }
       now.stocks[c.symbol] = { cost: paid, shares: count > 0 ? count : null };
       saveHoldings(now);
       clear.hidden = false;
@@ -231,6 +276,10 @@ function adviceView(c) {
         count > 0 ? `، أي ${num(Math.abs((c.price - paid) * count))} ريال` : ""}. حد الخسارة ${num(now.limit, 0, "%")}، وتغيّره من صفحة محفظتي.`));
     }
     if (c.advice.caution && result.tone === "buy") extra.unshift(h("p", { class: "notice" }, c.advice.caution));
+    const held = mode === "in";
+    current = { advice: result.title, tone: result.tone, inside: held, limit: readHoldings().limit,
+      gain: held ? gainOf(c.price, Number(cost.value)) : null };
+    form.hidden = false;
     out.replaceChildren(h("p", { class: "decision" }, badge(result)), h("p", {}, result.plan), ...extra,
       h("p", { class: "muted small" }, chanceText(c)));
   }
@@ -246,10 +295,8 @@ function adviceView(c) {
   pick(mode);
 
   const table = evidence().levels[level], price = Object.fromEntries(c.outlook.price.map((p) => [p.months, p]));
-  return h("section", {}, h("h2", {}, "ماذا أفعل؟"), h("div", { class: "tabs" }, ...tabs), outside, inside, out, clear,
-    h("h2", {}, "لماذا؟"),
-    h("ul", { class: "plain" }, Object.keys(SIGNALS).map((name) =>
-      h("li", {}, `${SIGNALS[name][0]}: `, h("b", {}, signalText(name, c.advice.signals[name]))))),
+  return h("section", {}, h("h2", {}, "ماذا أفعل؟"), h("div", { class: "tabs" }, ...tabs), outside, inside, out, clear, form,
+    ...askView(c),
     h("details", {}, h("summary", {}, "الخطة والأرقام حتى سنة"), h("div", { class: "scroll" }, h("table", {},
       h("thead", {}, h("tr", {}, ["المدة", "السعر: سلبي", "متحفظ", "متفائل", ...(proven(c) ? ["تفوق على السوق", "ارتفع"] : [])].map((t) => h("th", { scope: "col" }, t)))),
       h("tbody", {}, [3, 6, 12].map((m) => h("tr", {}, h("th", { scope: "row" }, m === 12 ? "سنة (ضعيف الثقة)" : `${m} أشهر`),
@@ -280,6 +327,7 @@ function portfolioView() {
             r.shares && value ? `، وزنه من أسهمي ${num(100 * r.shares * r.c.price / value, 0, "%")}` : ""}`));
       })))
       : h("section", {}, h("p", {}, "لم تضف أسهمًا بعد. افتح صفحة الشركة، واختر \"أنا داخل\"، واكتب سعر شرائك.")),
+    habitsView(),
     h("p", { class: "muted small" }, "توصيات من أرقام. لا ينفذ الموقع أي عملية شراء أو بيع.")];
 }
 

@@ -66,6 +66,39 @@ def test_failure_clears_old_decision(monkeypatch):
     assert db.metrics(1, "2026-09-30")["advisor_points"] == 2
 
 
+def run_node(script):
+    done = subprocess.run(["node", "--input-type=module", "-e", script],
+                          capture_output=True, text=True, timeout=30)
+    assert done.returncode == 0, done.stderr
+    return json.loads(done.stdout)
+
+
+def test_flip_prices_are_exact():
+    closes = {**dict.fromkeys(MONTHS, 10.0), "2026-12": 9.0}
+    for gap in (0.03, -0.03):
+        price = a.trend_price(closes, "2026-12", gap)
+        assert a.trend_gap({**closes, "2026-12": price}, "2026-12") == pytest.approx(gap)
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="node غير متوفر")
+def test_habits_are_counted_and_not_judged_early():
+    script = f"""
+    import {{ habits, habitLines }} from {json.dumps((ROOT / 'site/explain.js').as_uri())};
+    const now = Date.parse("2026-12-26"), old = "2026-10-01", fresh = "2026-12-20";
+    const e = (action, tone, date, more) => ({{ symbol: "1", price: 10, action, tone, date, gain: null, limit: 15, inside: false, ...more }});
+    const rows = [e("buy", "buy", old), e("buy", "stop", old), e("exit", "stop", old, {{ inside: true }}),
+      e("add", "wait", fresh, {{ gain: -5, inside: true }}), e("hold", "stop", fresh),
+      e("hold", "stop", fresh, {{ gain: -20, inside: true }})];
+    console.log(JSON.stringify({{ h: habits(rows, {{ 1: 12 }}, now), few: habitLines(habits(rows.slice(0, 2), {{ 1: 12 }}, now)) }}));
+    """
+    result = run_node(script)
+    h = result["h"]
+    assert (h["total"], h["agreed"], h["addedAtLoss"], h["heldPastLimit"]) == (6, 3, 1, 1)
+    # السعر ارتفع: الشراء صواب والخروج خطأ. القرار الجديد لا يُحكم عليه
+    assert h["withSystem"] == {"right": 1, "total": 2} and h["against"] == {"right": 1, "total": 1}
+    assert len(result["few"]) == 2
+
+
 @pytest.mark.skipif(not shutil.which("node"), reason="node غير متوفر")
 def test_owner_decisions():
     """كل مستوى وكل نتيجة: لا زيادة عند الخسارة، ولا بقاء كامل بعد حد الخسارة."""
@@ -80,10 +113,7 @@ def test_owner_decisions():
         out.push({{ level, limit, gain, ...holding(level, gain, limit, e) }});
     console.log(JSON.stringify({{ out, entry: entry("strong").title, weak: chance("weak", e), t: tranches(1000, 100), none: tranches(200, 100) }}));
     """
-    done = subprocess.run(["node", "--input-type=module", "-e", script],
-                          capture_output=True, text=True, timeout=30)
-    assert done.returncode == 0, done.stderr
-    result = json.loads(done.stdout)
+    result = run_node(script)
     assert result["entry"] == "ادخل تدريجيًا" and result["weak"] == 100 - a.load_table()["levels"]["weak"]["6"]["beat"]
     assert result["t"] == {"shares": 3, "amount": 300} and result["none"] is None
     for row in result["out"]:

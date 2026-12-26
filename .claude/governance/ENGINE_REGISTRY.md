@@ -244,10 +244,10 @@
 - **الاختبارات:** `test_outlook`، والقياس `tools/measure_outlook.py`.
 - **مشاكل معروفة:** النمط النادر بلا نسبة (الإنماء الآن). أفق 12 شهرًا ضعيف الثقة. العينة هابطة.
 
-## `advisor.py` و`site/advice.js`
+## `advisor.py` و`site/advice.js` و`site/explain.js`
 - **الإصدار:** 1. **الحالة:** على فرع العمل، غير مدموج.
 - **الغرض:** قرار دخول وزيادة وتخفيف وخروج بنسبة مقاسة (D-008).
-- **المدخلات:** `decision_score`، `outlook_profit_1`، صافي الربح الفصلي، إغلاق شهري معدل من Yahoo، `advisor_table.json`. **المخرجات:** `advisor_points` و4 إشارات.
+- **المدخلات:** `decision_score`، `outlook_profit_1`، صافي الربح الفصلي، إغلاق شهري معدل من Yahoo، `advisor_table.json`. **المخرجات:** `advisor_points` و4 إشارات و4 أرقام للتفسير.
 - **القاعدة:** يقرأ `financial_statements` و`financial_metrics`؛ يكتب `financial_metrics`.
 - **يعتمد على:** القرار و`outlook`. يقرؤه `daily_report` و`site_publish`.
 - **الاختبارات:** `test_advisor`، `tools/check_site.js`، والقياس `tools/measure_advisor.py`.
