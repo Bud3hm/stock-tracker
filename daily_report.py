@@ -13,6 +13,7 @@ from common import fetch_all
 from confidence import (
     QUARTERS, data_confidence, load_evidence, missing_needs, model_coverage)
 from fair_value import REASONS
+import advisor
 import outlook
 from forward_test import HORIZON_DAYS, forward_summary
 
@@ -45,6 +46,9 @@ SECTOR_METRICS = {
 }
 METRICS += SECTOR_METRICS
 METRICS += outlook.NAMES
+METRICS += advisor.NAMES
+ENTRY_WORDS = {"strong": "ادخل تدريجيًا", "good": "ادخل بجزء صغير", "neutral": "انتظر",
+               "weak": "لا تدخل الآن", "bad": "ابتعد"}
 QUARTER_WORDS = {1: "جيد", 0: "متساوٍ", -1: "سيئ"}
 
 EVENT_NAMES = {
@@ -182,6 +186,26 @@ def valuation_lines(companies):
                     "الحساسية للطريقة الذاتية وحدها."]
 
 
+def advisor_lines(companies):
+    """قرار من لم يدخل. قرار من هو داخل يحتاج سعر شرائه، ومكانه الموقع الخاص."""
+
+    table, rows = advisor.load_table(), []
+    for stock, _, v in companies:
+        total = v.get("advisor_points")
+        if total is None:
+            continue
+        level = advisor.level(total)
+        beat = table["levels"][level]["6"]["beat"]
+        proven = (table["models"].get(stock.get("analysis_model") or "standard", {}).get("low") or 0) > 0
+        rows.append((-total, f"| {cell(stock['company_name'])} | {ENTRY_WORDS[level]} "
+                             f"| {f'{beat}%' if proven else 'تجريبي، بلا نسبة'} |"))
+    if not rows:
+        return []
+    return ["", "### القرار لمن لم يدخل", "", "| الشركة | القرار | تفوق على السوق بعد 6 أشهر |",
+            "|---|---|---|", *(text for _, text in sorted(rows)), "",
+            "النسبة من حالات مشابهة سابقة. التفوق على السوق ليس احتمال الربح، والتنفيذ للمالك وحده."]
+
+
 def outlook_lines(companies):
     """الأرباع حقائق، والنسب تكرار مقاس، والسعر ثلاثة سيناريوهات."""
 
@@ -293,6 +317,7 @@ def build_report(companies, news, now, trust=None, evidence=None, forward=None):
         lines += ["", f"بلا درجة: {'، '.join(missing)}"]
 
     lines += valuation_lines(companies)
+    lines += advisor_lines(companies)
     lines += outlook_lines(companies)
     lines += sector_lines(companies)
     lines += confidence_lines(companies, trust, evidence, forward)

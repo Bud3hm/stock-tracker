@@ -17,6 +17,7 @@
 | 8 | `validation_engine.py`، `system_audit_engine.py` | تدقيق للقراءة فقط |
 | 9 | `valuation_engine.py`، `arabic_news.py` | المكررات والأخبار، للعرض فقط |
 | 9ب | `outlook.py` | التوقع: متفائل أو متحفظ أو سلبي، بنسب مقاسة |
+| 9ج | `advisor.py` | قرار الدخول والتخفيف بنسبة مقاسة |
 | 10 | `forward_test.py` | سجل الاختبار الفعلي: درجة اليوم وسعرها |
 | 11 | `daily_report.py` | التقرير اليومي ونسب الثقة (`confidence.py`) |
 

@@ -213,6 +213,13 @@ jobs:
           SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
         run: python outlook.py
 
+      - name: Run Advisor
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python advisor.py
+
 
       # ======================================================
       # 15) Arabic News (فشلها لا يمنع التقرير)

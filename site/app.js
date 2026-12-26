@@ -1,7 +1,9 @@
+import { LIMITS, SIGNALS, chance, entry, gainOf, holding, signalText, tranches } from "./advice.js";
 import { PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
 const STORE = "stock-monitor-session";
-const SCHEMA = 2;
+const SCHEMA = 3;
+const HOLDINGS = "stock-monitor-holdings";
 const MODELS = { standard: "عادي", bank: "بنك", insurance: "تأمين" };
 const STALE_HOURS = 48;
 const main = document.getElementById("main");
@@ -150,7 +152,7 @@ function freshness() {
 }
 
 const disclaimer = () => h("p", { class: "muted small" },
-  "الدرجة تقيس الأرقام المالية فقط ولا يدخل فيها السعر. ليست توصية شراء أو بيع.");
+  "الدرجة تقيس الأرقام المالية فقط ولا يدخل فيها السعر. القرار توصية من أرقام، والتنفيذ لك وحدك.");
 
 function scoreBar(score) {
   if (missing(score)) return h("span", {}, "—");
@@ -164,6 +166,135 @@ function fairPlace(c) {
   if (!c.fair) return c.fair_reason ? `بلا نطاق: ${c.fair_reason}` : "—";
   if (missing(c.price)) return "—";
   return c.price < c.fair.low ? "أقل من النطاق" : c.price > c.fair.high ? "أعلى من النطاق" : "داخل النطاق";
+}
+
+/* ---------- القرار والمحفظة ---------- */
+
+// أسهم المالك تُحفظ في هذا الجهاز فقط، ولا تُرسل إلى أي خادم
+function readHoldings() {
+  const empty = { limit: 15, stocks: {} };
+  try { return { ...empty, ...JSON.parse(localStorage.getItem(HOLDINGS)) }; } catch { return empty; }
+}
+const saveHoldings = (value) => localStorage.setItem(HOLDINGS, JSON.stringify(value));
+
+const proven = (c) => c.advice?.proven;
+const evidence = () => data.confidence.advisor;
+
+function badge(result) { return h("b", { class: `badge ${result.tone}` }, result.title); }
+
+function chanceText(c) {
+  const level = c.advice.level, value = chance(level, evidence());
+  if (!proven(c)) return "بلا نسبة: لم يثبت القرار على البنوك والتأمين بعد. تعامل معه كتجربة.";
+  if (level === "neutral") return `نسبة القرار ${num(value, 0, "%")}: لا أفضلية على السوق.`;
+  return level === "weak" || level === "bad"
+    ? `نسبة القرار ${num(value, 0, "%")}: كم مرة كان سهم بهذه الإشارات أضعف من السوق بعد 6 أشهر.`
+    : `نسبة القرار ${num(value, 0, "%")}: كم مرة تفوق سهم بهذه الإشارات على السوق بعد 6 أشهر.`;
+}
+
+function field(label, id, props = {}) {
+  const input = h("input", { id, type: "number", inputmode: "decimal", min: "0", step: "any", dir: "ltr", ...props });
+  return [h("div", {}, h("label", { for: id }, label), input), input];
+}
+
+function adviceView(c) {
+  if (!c.advice) return h("section", {}, h("h2", {}, "ماذا أفعل؟"), h("p", {}, "لا قرار: بيانات الدرجة أو السعر ناقصة."));
+  const level = c.advice.level, store = readHoldings(), mine = store.stocks[c.symbol];
+  const out = h("div", { role: "status" });
+  const [budgetBox, budget] = field("كم المبلغ المخصص لهذا السهم؟ (اختياري)", "budget");
+  const [costBox, cost] = field("متوسط سعر شرائك", "cost", { value: mine?.cost });
+  const [sharesBox, shares] = field("عدد أسهمك", "shares", { value: mine?.shares });
+  const outside = h("div", {}, budgetBox), inside = h("div", { class: "filters" }, costBox, sharesBox);
+  const tabs = [["out", "لست داخلًا"], ["in", "أنا داخل"]].map(([id, text]) =>
+    h("button", { type: "button", "aria-pressed": "false", onclick: () => pick(id) }, text));
+  let mode = mine ? "in" : "out";
+  const clear = h("button", { type: "button", onclick: () => {
+    const now = readHoldings(); delete now.stocks[c.symbol]; saveHoldings(now);
+    cost.value = shares.value = ""; draw(); } }, "احذف السهم من محفظتي");
+
+  function draw() {
+    let result, extra = [];
+    clear.hidden = true;
+    if (mode === "out") {
+      result = entry(level);
+      const money = Number(budget.value), part = result.tone === "buy" && money > 0 ? tranches(money, c.price) : null;
+      if (part) extra.push(h("p", {}, `كل ثلث: ${num(part.shares)} سهم، نحو ${num(part.amount)} ريال.`));
+      else if (money > 0 && result.tone === "buy") extra.push(h("p", {}, "المبلغ لا يكفي لثلاث دفعات."));
+    } else {
+      const paid = Number(cost.value), count = Number(shares.value), now = readHoldings();
+      if (!(paid > 0)) { out.replaceChildren(h("p", {}, "اكتب سعر شرائك ليظهر القرار.")); return; }
+      now.stocks[c.symbol] = { cost: paid, shares: count > 0 ? count : null };
+      saveHoldings(now);
+      clear.hidden = false;
+      const gain = gainOf(c.price, paid);
+      result = holding(level, gain, now.limit, evidence());
+      extra.push(h("p", {}, `${gain >= 0 ? "ربحك" : "خسارتك"} الآن ${num(Math.abs(gain), 1, "%")}${
+        count > 0 ? `، أي ${num(Math.abs((c.price - paid) * count))} ريال` : ""}. حد الخسارة ${num(now.limit, 0, "%")}، وتغيّره من صفحة محفظتي.`));
+    }
+    if (c.advice.caution && result.tone === "buy") extra.unshift(h("p", { class: "notice" }, c.advice.caution));
+    out.replaceChildren(h("p", { class: "decision" }, badge(result)), h("p", {}, result.plan), ...extra,
+      h("p", { class: "muted small" }, chanceText(c)));
+  }
+  function pick(id) {
+    mode = id;
+    tabs[0].setAttribute("aria-pressed", String(id === "out"));
+    tabs[1].setAttribute("aria-pressed", String(id === "in"));
+    outside.hidden = id !== "out" || entry(level).tone !== "buy";
+    inside.hidden = id !== "in";
+    draw();
+  }
+  for (const input of [budget, cost, shares]) input.addEventListener("input", draw);
+  pick(mode);
+
+  const table = evidence().levels[level], price = Object.fromEntries(c.outlook.price.map((p) => [p.months, p]));
+  return h("section", {}, h("h2", {}, "ماذا أفعل؟"), h("div", { class: "tabs" }, ...tabs), outside, inside, out, clear,
+    h("h2", {}, "لماذا؟"),
+    h("ul", { class: "plain" }, Object.keys(SIGNALS).map((name) =>
+      h("li", {}, `${SIGNALS[name][0]}: `, h("b", {}, signalText(name, c.advice.signals[name]))))),
+    h("details", {}, h("summary", {}, "الخطة والأرقام حتى سنة"), h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, ["المدة", "السعر: سلبي", "متحفظ", "متفائل", ...(proven(c) ? ["تفوق على السوق", "ارتفع"] : [])].map((t) => h("th", { scope: "col" }, t)))),
+      h("tbody", {}, [3, 6, 12].map((m) => h("tr", {}, h("th", { scope: "row" }, m === 12 ? "سنة (ضعيف الثقة)" : `${m} أشهر`),
+        ...["low", "mid", "high"].map((k) => h("td", { class: "num" }, num(price[m]?.[k], 1))),
+        ...(proven(c) ? [h("td", { class: "num" }, num(table[m].beat, 0, "%")), h("td", { class: "num" }, num(table[m].up, 0, "%"))] : [])))))),
+      h("p", { class: "muted small" }, "التفوق على السوق لا يعني الربح: في السنوات المقاسة ارتفع أقل من نصف الأسهم حتى مع أفضل الإشارات. شهر وشهران لم يُقاسا.")));
+}
+
+function portfolioView() {
+  const store = readHoldings();
+  const rows = data.companies.filter((c) => store.stocks[c.symbol]).map((c) => ({ c, ...store.stocks[c.symbol] }));
+  const limit = h("select", { id: "limit", onchange: () => { saveHoldings({ ...readHoldings(), limit: Number(limit.value) }); render(); } },
+    LIMITS.map((v) => h("option", { value: v, selected: v === store.limit }, `${v}%`)));
+  const known = rows.filter((r) => r.shares && r.c.price);
+  const value = known.reduce((sum, r) => sum + r.shares * r.c.price, 0);
+  const paid = known.reduce((sum, r) => sum + r.shares * r.cost, 0);
+  return [h("h1", {}, "محفظتي"), freshness(),
+    h("section", {}, h("label", { for: "limit" }, "أكبر خسارة أتحملها في السهم الواحد: "), limit,
+      h("p", { class: "muted small" }, "أسهمك محفوظة في هذا الجهاز فقط. لا تُرسل إلى أي مكان، ولا تظهر في جهاز آخر.")),
+    rows.length ? h("section", {},
+      value ? facts([["قيمة أسهمي", num(value)], [value >= paid ? "الربح" : "الخسارة", num(Math.abs(value - paid))],
+        ["النسبة", num(100 * (value / paid - 1), 1, "%")]]) : null,
+      h("ul", { class: "plain" }, rows.map((r) => {
+        const gain = missing(r.c.price) ? null : gainOf(r.c.price, r.cost);
+        return h("li", {}, h("a", { href: `#/company/${r.c.symbol}` }, r.c.name), " ",
+          r.c.advice && gain !== null ? badge(holding(r.c.advice.level, gain, store.limit, evidence())) : "بلا قرار",
+          h("div", { class: "muted small" }, `الشراء ${num(r.cost, 2)}، الآن ${num(r.c.price, 2)}، النتيجة ${num(gain, 1, "%")}${
+            r.shares && value ? `، وزنه من أسهمي ${num(100 * r.shares * r.c.price / value, 0, "%")}` : ""}`));
+      })))
+      : h("section", {}, h("p", {}, "لم تضف أسهمًا بعد. افتح صفحة الشركة، واختر \"أنا داخل\"، واكتب سعر شرائك.")),
+    h("p", { class: "muted small" }, "توصيات من أرقام. لا ينفذ الموقع أي عملية شراء أو بيع.")];
+}
+
+function opportunities() {
+  const order = { strong: 0, good: 1 };
+  const found = data.companies.filter((c) => c.advice && c.advice.level in order)
+    .sort((a, b) => (proven(b) && !b.advice.caution) - (proven(a) && !a.advice.caution)
+      || b.advice.points - a.advice.points || b.score - a.score);
+  return h("section", {}, h("h2", {}, "فرص الدخول الآن"),
+    found.length ? h("ul", { class: "plain" }, found.map((c) => h("li", {},
+      h("a", { href: `#/company/${c.symbol}` }, c.name), " ", badge(entry(c.advice.level)), " ",
+      h("span", { class: "muted small" }, (proven(c) ? `النسبة ${num(chance(c.advice.level, evidence()), 0, "%")}` : "تجريبي، بلا نسبة")
+        + (c.advice.caution ? "، وفيه تحذير" : "")))))
+      : h("p", {}, "لا فرصة واضحة اليوم. الانتظار قرار أيضًا."),
+    h("p", { class: "muted small" }, "النسبة: كم مرة تفوق سهم مشابه على السوق بعد 6 أشهر. ليست احتمال الربح."));
 }
 
 function rankingView() {
@@ -184,7 +315,8 @@ function rankingView() {
       h("td", {}, scoreBar(c.score)),
       h("td", { class: "num" }, num(c.price, 2)),
       h("td", { class: "num wide" }, num(c.pe, 1)),
-      h("td", {}, c.outlook.stance ?? "—"),
+      h("td", {}, c.advice ? badge(entry(c.advice.level)) : "—"),
+      h("td", { class: "wide" }, c.outlook.stance ?? "—"),
       h("td", { class: "wide small" }, fairPlace(c)),
       h("td", { class: "num wide" }, num(c.verified, 0, "%")),
       h("td", { class: "wide small" }, c.note || ""))));
@@ -194,11 +326,11 @@ function rankingView() {
   draw();
   const news = data.news === null ? [h("p", {}, "تعذرت قراءة الأخبار في آخر تحديث.")]
     : data.news.length ? [newsList(data.news)] : [h("p", { class: "muted" }, "لا توجد أحداث جوهرية.")];
-  return [h("h1", {}, "ترتيب الشركات"), freshness(),
+  return [h("h1", {}, "ترتيب الشركات"), freshness(), opportunities(),
     h("div", { class: "filters" }, search, model),
     h("section", { class: "scroll" }, count, h("table", {},
       h("thead", {}, h("tr", {}, ...[["#"], ["الشركة"], ["الدرجة من 100"], ["السعر"], ["مكرر الربح", 1],
-        ["التوقع"], ["السعر والنطاق التقديري", 1], ["أرقام مؤكدة", 1], ["ملاحظة", 1]]
+        ["لمن لم يدخل"], ["توقع الأرباح", 1], ["السعر والنطاق التقديري", 1], ["أرقام مؤكدة", 1], ["ملاحظة", 1]]
         .map(([t, wide]) => h("th", { scope: "col", class: wide ? "wide" : null }, t)))), body)),
     disclaimer(), h("section", {}, h("h2", {}, "أحداث آخر 14 يومًا"), ...news)];
 }
@@ -293,6 +425,7 @@ function companyView(symbol) {
     h("p", { class: "muted small" }, `النموذج: ${MODELS[c.model] ?? c.model}. القوائم حتى ${c.period ? ltr(c.period) : "—"}.`),
     c.note ? h("p", { class: "notice" }, c.note) : null,
     freshness(),
+    adviceView(c),
     h("section", {}, h("h2", {}, "الدرجة"), facts([["الدرجة", num(c.score)], ["الفرصة", num(c.opportunity)],
       ["المخاطر", num(c.risk)], ["أرقام أكدها مصدران", num(c.verified, 0, "%")]])),
     h("section", {}, h("h2", {}, "السعر والتقييم"),
@@ -339,7 +472,10 @@ function confidenceView() {
     ["نطاق القيمة", v ? range(v) : "غير مقاس", v && v.low <= 50 ? "لم يثبت أنه يتنبأ بالسعر" : ""],
     ["الاختبار الفعلي", !f ? "لم يبدأ" : missing(f.accuracy) ? `${f.days} يوم مسجل` : range(f),
       f && missing(f.accuracy) ? "أول نتيجة بعد 90 يومًا من بدايته" : ""],
-    ["التوصية", "غير معتمدة", "النظام لا يصدر توصية شراء أو بيع"],
+    ["قرار الدخول والتخفيف", `${num(k.advisor.levels.strong["6"].beat, 0, "%")} للقوي، ${num(k.advisor.levels.good["6"].beat, 0, "%")} للجيد`,
+      `مرات التفوق على السوق بعد 6 أشهر، على ${k.advisor.companies} شركة. قياس تجريبي، ولم يثبت للبنوك والتأمين`],
+    ["ربح القرار نفسه", `ارتفع ${num(k.advisor.levels.strong["6"].up, 0, "%")} و${num(k.advisor.levels.good["6"].up, 0, "%")}`,
+      "نسبة الأسهم التي ارتفعت فعلًا بعد 6 أشهر من القوي والجيد. السنوات المقاسة هابطة لأغلب الشركات"],
   ];
   return [h("h1", {}, "نسب الثقة"), freshness(),
     h("p", {}, "كل مستوى مستقل. صحة البيانات لا تعني صحة التوقع."),
@@ -353,7 +489,7 @@ function render(focus = false) {
   if (!data) { main.replaceChildren(loginView()); return; }
   const path = location.hash.replace(/^#/, "") || "/";
   const company = path.match(/^\/company\/(\d{4})$/);
-  const view = company ? companyView(company[1]) : path === "/confidence" ? confidenceView() : rankingView();
+  const view = company ? companyView(company[1]) : path === "/confidence" ? confidenceView() : path === "/portfolio" ? portfolioView() : rankingView();
   main.replaceChildren(...view.filter(Boolean));
   for (const link of document.querySelectorAll("header nav a")) {
     if (link.getAttribute("href") === `#${path}`) link.setAttribute("aria-current", "page");

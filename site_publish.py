@@ -7,6 +7,7 @@
 import math
 from datetime import datetime, timedelta, timezone
 
+import advisor
 import daily_report as report
 import outlook
 from common import fetch_all
@@ -14,7 +15,8 @@ from confidence import load_evidence, missing_needs, model_coverage
 from fair_value import REASONS
 from forward_test import forward_summary
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+EXCEPTIONAL = next(k for k, v in REASONS.items() if v == "ربح استثنائي")
 QUARTERS_SHOWN = 8
 STATEMENT_ITEMS = {"quarterlyTotalRevenue": "revenue", "quarterlyNetIncome": "net_income"}
 
@@ -58,6 +60,18 @@ def outlook_view(values):
             if values.get(f"outlook_price_{months}_mid") is not None]}
 
 
+def advice_view(values, model, table):
+    total = values.get("advisor_points")
+    if total is None or values.get("valuation_price") is None:
+        return None
+    # رخص السهم مضلل إن كان ربح آخر سنة غير متكرر. لم يُقس أثره، فيُعرض ولا يغير النقاط
+    caution = ("ربح آخر سنة استثنائي وقد لا يتكرر، فالسهم قد يبدو أرخص وأقوى مما هو. راجعه قبل الدخول."
+               if values.get("valuation_fair_status") == EXCEPTIONAL else None)
+    return {"caution": caution, "points": int(total), "level": advisor.level(total),
+            "proven": (table["models"].get(model, {}).get("low") or 0) > 0,
+            "signals": {name: clean(values.get(f"advisor_{name}"), 0) for name in advisor.SIGNALS}}
+
+
 def company_view(stock, period, values, trust):
     status = values.get("valuation_fair_status")
     fair = None
@@ -77,6 +91,7 @@ def company_view(stock, period, values, trust):
         "fair": fair,
         "fair_reason": None if status in (None, 0) else REASONS.get(int(status)),
         "outlook": outlook_view(values),
+        "advice": advice_view(values, stock.get("analysis_model") or "standard", advisor.load_table()),
         "sector_metrics": [
             {"title": title, "value": clean(values[key])}
             for key, title in report.SECTOR_METRICS.items() if key in values],
@@ -124,6 +139,7 @@ def build_payload(stocks, now):
             "out_of_sample": evidence.get("sample") == "out_of_sample",
             "valuation": evidence.get("valuation_range_3m"),
             "outlook": outlook.load_table()["check"],
+            "advisor": advisor.load_table(),
             "forward": forward_summary(),
         },
     }

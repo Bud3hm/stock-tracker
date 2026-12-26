@@ -1,0 +1,235 @@
+{
+ "measured_at": "2026-12-26",
+ "companies": 204,
+ "from": "2021-12-31",
+ "to": "2026-06-30",
+ "levels": {
+  "strong": {
+   "3": {
+    "beat": 54,
+    "up": 35,
+    "mean": -2.6,
+    "cases": 188
+   },
+   "6": {
+    "beat": 65,
+    "up": 37,
+    "mean": -1.9,
+    "cases": 147
+   },
+   "12": {
+    "beat": 68,
+    "up": 38,
+    "mean": -4.0,
+    "cases": 96
+   }
+  },
+  "good": {
+   "3": {
+    "beat": 57,
+    "up": 44,
+    "mean": 1.2,
+    "cases": 1036
+   },
+   "6": {
+    "beat": 57,
+    "up": 43,
+    "mean": 2.4,
+    "cases": 977
+   },
+   "12": {
+    "beat": 58,
+    "up": 43,
+    "mean": 7.5,
+    "cases": 878
+   }
+  },
+  "neutral": {
+   "3": {
+    "beat": 51,
+    "up": 37,
+    "mean": -2.4,
+    "cases": 619
+   },
+   "6": {
+    "beat": 50,
+    "up": 38,
+    "mean": -2.0,
+    "cases": 596
+   },
+   "12": {
+    "beat": 48,
+    "up": 38,
+    "mean": -1.1,
+    "cases": 550
+   }
+  },
+  "weak": {
+   "3": {
+    "beat": 45,
+    "up": 35,
+    "mean": -3.8,
+    "cases": 1153
+   },
+   "6": {
+    "beat": 45,
+    "up": 32,
+    "mean": -6.0,
+    "cases": 1107
+   },
+   "12": {
+    "beat": 47,
+    "up": 34,
+    "mean": -3.9,
+    "cases": 998
+   }
+  },
+  "bad": {
+   "3": {
+    "beat": 44,
+    "up": 38,
+    "mean": -1.0,
+    "cases": 494
+   },
+   "6": {
+    "beat": 41,
+    "up": 34,
+    "mean": -4.8,
+    "cases": 462
+   },
+   "12": {
+    "beat": 38,
+    "up": 24,
+    "mean": -9.7,
+    "cases": 365
+   }
+  }
+ },
+ "check": {
+  "3": {
+   "gap": 12.1,
+   "low": 6.2,
+   "high": 18.2,
+   "dates": 19,
+   "dates_better": 13
+  },
+  "6": {
+   "gap": 14.7,
+   "low": 9.0,
+   "high": 21.2,
+   "dates": 18,
+   "dates_better": 15
+  },
+  "12": {
+   "gap": 14.1,
+   "low": 9.0,
+   "high": 19.7,
+   "dates": 16,
+   "dates_better": 14
+  }
+ },
+ "models": {
+  "standard": {
+   "cases": 2689,
+   "gap": 12.8,
+   "low": 5.7,
+   "high": 21.3
+  },
+  "bank": {
+   "cases": 162,
+   "gap": 39.4,
+   "low": -1.7,
+   "high": 62.0
+  },
+  "insurance": {
+   "cases": 438,
+   "gap": 11.5,
+   "low": -7.2,
+   "high": 32.7
+  }
+ },
+ "gain_10": {
+  "good": {
+   "6": {
+    "cases": 949,
+    "up": 45,
+    "mean": 4.6,
+    "back_to_entry": 97,
+    "below_entry": 39
+   },
+   "12": {
+    "cases": 845,
+    "up": 50,
+    "mean": 13.2,
+    "back_to_entry": 98,
+    "below_entry": 49
+   }
+  },
+  "bad": {
+   "6": {
+    "cases": 316,
+    "up": 28,
+    "mean": -8.8,
+    "back_to_entry": 97,
+    "below_entry": 58
+   },
+   "12": {
+    "cases": 276,
+    "up": 29,
+    "mean": -6.6,
+    "back_to_entry": 97,
+    "below_entry": 72
+   }
+  }
+ },
+ "loss": {
+  "10": {
+   "6": {
+    "cases": 2016,
+    "up": 39,
+    "mean": -1.3,
+    "back_to_entry": 26,
+    "below_entry": 98
+   },
+   "12": {
+    "cases": 1769,
+    "up": 36,
+    "mean": -1.5,
+    "back_to_entry": 36,
+    "below_entry": 99
+   }
+  },
+  "15": {
+   "6": {
+    "cases": 1623,
+    "up": 41,
+    "mean": -1.9,
+    "back_to_entry": 17,
+    "below_entry": 100
+   },
+   "12": {
+    "cases": 1379,
+    "up": 36,
+    "mean": -3.4,
+    "back_to_entry": 26,
+    "below_entry": 100
+   }
+  },
+  "20": {
+   "6": {
+    "cases": 1257,
+    "up": 42,
+    "mean": 0.0,
+    "back_to_entry": 12,
+    "below_entry": 100
+   },
+   "12": {
+    "cases": 1027,
+    "up": 36,
+    "mean": -3.5,
+    "back_to_entry": 20,
+    "below_entry": 100
+   }
+  }
+ }
+}

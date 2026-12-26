@@ -87,7 +87,22 @@ ul.plain li { padding: 10px 0; border-bottom: 1px solid var(--line); }
 ul.plain li:last-child { border-bottom: 0; }
 @media (max-width: 640px) {
   main { padding: 12px; }
+  header { padding: 8px 12px; gap: 4px 12px; }
+  header .brand { display: none; }
   .wide { display: none; }
 }
 .range { max-width: 440px; }
 .facts + h2 { margin-top: 24px; }
+.badge { display: inline-block; padding: 2px 10px; border-radius: 6px; border: 1px solid; font-size: .875rem; }
+.badge.buy { color: var(--good); }
+.badge.wait { color: var(--warn); }
+.badge.stop { color: var(--bad); }
+.decision { margin: 16px 0 4px; }
+.decision .badge { font-size: 1.25rem; padding: 6px 14px; }
+.tabs { display: flex; gap: 8px; margin-bottom: 12px; }
+.tabs button { flex: 1; }
+.tabs button[aria-pressed="true"] { border-color: var(--series); border-width: 2px; font-weight: 700; }
+section > .filters { margin-top: 0; }
+section label { font-size: .875rem; color: var(--ink-2); }
+section div > input[type="number"] { width: 100%; }
+section > button { margin: 8px 0 16px; }
