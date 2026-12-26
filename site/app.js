@@ -223,6 +223,13 @@ function habitsView() {
 const proven = (c) => c.advice?.proven;
 const evidence = () => data.confidence.advisor;
 
+// أنواع أخبار قد تغير وضع الشركة. تنبيه للقراءة فقط: لا يُحكم آليًا أنها سلبية، ولا تغير القرار
+const WATCH = ["نظامي", "رأس المال", "تصنيف ائتماني", "إدارة", "تمويل"];
+function newsAlert(symbol) {
+  const found = (data.news ?? []).filter((n) => n.symbol === symbol && WATCH.includes(n.event));
+  return found.length ? h("p", { class: "notice" }, `خبر يحتاج انتباهك قبل التنفيذ (${found[0].event}، ${ltr(found[0].date)}): ${found[0].title}. القرار لا يحسب الأخبار.`) : null;
+}
+
 function badge(result) { return h("b", { class: `badge ${result.tone}` }, result.title); }
 
 function chanceText(c) {
@@ -280,7 +287,7 @@ function adviceView(c) {
     current = { advice: result.title, tone: result.tone, inside: held, limit: readHoldings().limit,
       gain: held ? gainOf(c.price, Number(cost.value)) : null };
     form.hidden = false;
-    out.replaceChildren(h("p", { class: "decision" }, badge(result)), h("p", {}, result.plan), ...extra,
+    out.replaceChildren(h("p", { class: "decision" }, badge(result)), h("p", {}, result.plan), ...extra, ...[newsAlert(c.symbol)].filter(Boolean),
       h("p", { class: "muted small" }, chanceText(c)));
   }
   function pick(id) {
@@ -324,7 +331,7 @@ function portfolioView() {
         return h("li", {}, h("a", { href: `#/company/${r.c.symbol}` }, r.c.name), " ",
           r.c.advice && gain !== null ? badge(holding(r.c.advice.level, gain, store.limit, evidence())) : "بلا قرار",
           h("div", { class: "muted small" }, `الشراء ${num(r.cost, 2)}، الآن ${num(r.c.price, 2)}، النتيجة ${num(gain, 1, "%")}${
-            r.shares && value ? `، وزنه من أسهمي ${num(100 * r.shares * r.c.price / value, 0, "%")}` : ""}`));
+            r.shares && value ? `، وزنه من أسهمي ${num(100 * r.shares * r.c.price / value, 0, "%")}` : ""}`), newsAlert(r.c.symbol));
       })))
       : h("section", {}, h("p", {}, "لم تضف أسهمًا بعد. افتح صفحة الشركة، واختر \"أنا داخل\"، واكتب سعر شرائك.")),
     habitsView(),
@@ -522,6 +529,8 @@ function confidenceView() {
       f && missing(f.accuracy) ? "أول نتيجة بعد 90 يومًا من بدايته" : ""],
     ["قرار الدخول والتخفيف", `${num(k.advisor.levels.strong["6"].beat, 0, "%")} للقوي، ${num(k.advisor.levels.good["6"].beat, 0, "%")} للجيد`,
       `مرات التفوق على السوق بعد 6 أشهر، على ${k.advisor.companies} شركة. قياس تجريبي، ولم يثبت للبنوك والتأمين`],
+    ["الاختبار الفعلي للقرارات", !k.advice_forward ? "لم يبدأ" : missing(k.advice_forward.accuracy) ? `${k.advice_forward.days} يوم مسجل` : range(k.advice_forward),
+      k.advice_forward && missing(k.advice_forward.accuracy) ? "هل صدقت قرارات الموقع نفسها؟ أول نتيجة بعد 90 يومًا من بدايته" : "مرات تفوق القرار الأفضل بعد 90 يومًا، والصدفة 50%"],
     ["ربح القرار نفسه", `ارتفع ${num(k.advisor.levels.strong["6"].up, 0, "%")} و${num(k.advisor.levels.good["6"].up, 0, "%")}`,
       "نسبة الأسهم التي ارتفعت فعلًا بعد 6 أشهر من القوي والجيد. السنوات المقاسة هابطة لأغلب الشركات"],
   ];

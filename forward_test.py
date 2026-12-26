@@ -54,23 +54,31 @@ def today_rows(stocks, today, version):
     return rows
 
 
-def matured_groups(rows):
-    """أول لقطة من كل شهر مقابل السعر بعد 90 يومًا. يعيد [{شركة: (درجة، عائد)}]"""
+def matured_pairs(dates):
+    """[(أول لقطة من كل شهر، أول لقطة بعد 90 يومًا منها)]"""
 
-    by_date = {}
-    for row in rows:
-        by_date.setdefault(str(row["snapshot_date"])[:10], {})[row["stock_id"]] = row
-
-    groups, months = [], set()
-    for start in sorted(by_date):
+    pairs, months = [], set()
+    for start in sorted(dates):
         if start[:7] in months:
             continue
         months.add(start[:7])
         due = date.fromisoformat(start) + timedelta(days=HORIZON_DAYS)
         limit = (due + timedelta(days=LATE_DAYS)).isoformat()
-        end = next((d for d in sorted(by_date) if due.isoformat() <= d <= limit), None)
-        if end is None:
-            continue
+        end = next((d for d in sorted(dates) if due.isoformat() <= d <= limit), None)
+        if end:
+            pairs.append((start, end))
+    return pairs
+
+
+def matured_groups(rows):
+    """[{شركة: (درجة، عائد 90 يومًا)}] لكل لقطة اكتملت مدتها."""
+
+    by_date = {}
+    for row in rows:
+        by_date.setdefault(str(row["snapshot_date"])[:10], {})[row["stock_id"]] = row
+
+    groups = []
+    for start, end in matured_pairs(by_date):
         group = {}
         for stock_id, first in by_date[start].items():
             last = by_date[end].get(stock_id)
@@ -107,6 +115,29 @@ def forward_summary():
         "days": len({str(r["snapshot_date"])[:10] for r in rows}),
         "since": min((str(r["snapshot_date"])[:10] for r in rows), default=None),
         "dates": len(groups), "accuracy": accuracy, "low": low, "high": high}
+
+
+def advice_summary():
+    """القياس نفسه لقرارات المستشار، من نسخ الموقع اليومية. None = الجدول غير متاح."""
+
+    try:
+        dates = [str(r["snapshot_date"])[:10] for r in fetch_all(
+            lambda: supabase.table("site_snapshots").select("snapshot_date"), ("snapshot_date",))]
+        # النسخ كبيرة: تُقرأ التواريخ اللازمة فقط
+        needed = sorted({d for pair in matured_pairs(dates) for d in pair})
+        saved = fetch_all(
+            lambda: supabase.table("site_snapshots").select("snapshot_date,payload")
+            .in_("snapshot_date", needed), ("snapshot_date",)) if needed else []
+    except Exception:
+        return None
+    rows = [
+        {"stock_id": c["symbol"], "snapshot_date": s["snapshot_date"], "price": c["price"],
+         "decision_score": c["advice"]["points"], "shares_estimate": c.get("shares")}
+        for s in saved for c in s["payload"]["companies"] if c.get("advice") and c.get("price")]
+    groups = matured_groups(rows)
+    accuracy, low, high = pair_accuracy(groups) if groups else (None, None, None)
+    return {"days": len(dates), "since": min(dates, default=None), "dates": len(groups),
+            "accuracy": accuracy, "low": low, "high": high}
 
 
 def run_forward_test():

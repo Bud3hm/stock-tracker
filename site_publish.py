@@ -13,7 +13,7 @@ import outlook
 from common import fetch_all
 from confidence import load_evidence, missing_needs, model_coverage
 from fair_value import REASONS
-from forward_test import forward_summary
+from forward_test import advice_summary, forward_summary
 
 SCHEMA_VERSION = 4
 EXCEPTIONAL = next(k for k, v in REASONS.items() if v == "ربح استثنائي")
@@ -86,7 +86,7 @@ def company_view(stock, period, values, trust):
         "model": stock.get("analysis_model") or "standard", "period": period,
         **{key: clean(values.get(name)) for key, name in (
             ("score", "decision_score"), ("opportunity", "score_opportunity_score"),
-            ("risk", "score_risk_score"), ("price", "valuation_price"),
+            ("risk", "score_risk_score"), ("price", "valuation_price"), ("shares", "valuation_shares_estimate"),
             ("pe", "valuation_pe"), ("pb", "valuation_pb"),
             ("pe_percentile", "valuation_pe_percentile"))},
         "fair": fair,
@@ -142,7 +142,7 @@ def build_payload(stocks, now):
             "outlook": outlook.load_table()["check"],
             "advisor": advisor.load_table(),
             "score_limits": outlook.load_table()["score_limits"],
-            "forward": forward_summary(),
+            "forward": forward_summary(), "advice_forward": advice_summary(),
         },
     }
 

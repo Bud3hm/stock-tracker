@@ -124,3 +124,22 @@ def test_owner_decisions():
             assert row["tone"] == "stop"
         if row["tone"] == "buy":
             assert row["level"] in ("strong", "good")
+
+
+def test_advice_is_checked_against_what_happened(load):
+    def snapshot(day, prices, points):
+        return {"snapshot_date": day, "payload": {"companies": [
+            {"symbol": str(i), "price": prices(i), "shares": 100.0,
+             "advice": None if i == 0 else {"points": points(i)}} for i in range(13)]}}
+    db = FakeSupabase()
+    db.tables["site_snapshots"] = [
+        snapshot("2026-12-27", lambda i: 10.0, lambda i: i % 5 - 2),
+        snapshot("2027-03-28", lambda i: 10.0 + i % 5, lambda i: 0)]
+    engine = load(db)("forward_test")
+    result = engine.advice_summary()
+    assert (result["days"], result["dates"], result["accuracy"]) == (2, 1, 100)
+
+    db.tables["site_snapshots"].pop()
+    assert engine.advice_summary()["accuracy"] is None      # لا نتيجة قبل 90 يومًا
+    db.denied.add(("select", "site_snapshots"))
+    assert engine.advice_summary() is None
