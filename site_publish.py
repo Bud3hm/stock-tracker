@@ -8,12 +8,13 @@ import math
 from datetime import datetime, timedelta, timezone
 
 import daily_report as report
+import outlook
 from common import fetch_all
 from confidence import load_evidence, missing_needs, model_coverage
 from fair_value import REASONS
 from forward_test import forward_summary
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 QUARTERS_SHOWN = 8
 STATEMENT_ITEMS = {"quarterlyTotalRevenue": "revenue", "quarterlyNetIncome": "net_income"}
 
@@ -43,6 +44,20 @@ def safe_url(url):
     return url if url.startswith("https://") and not set(url) & set(" ()<>\"'") else None
 
 
+def outlook_view(values):
+    states = [values.get(f"outlook_quarter_{i}") for i in range(1, 5)]
+    profit = values.get("outlook_profit_1")
+    return {
+        "quarters": None if None in states else [int(s) for s in states],
+        "profit_1": clean(profit, 0), "profit_2": clean(values.get("outlook_profit_2"), 0),
+        "stance": outlook.stance(profit),
+        "price": [
+            {"months": months, **{k: clean(values.get(f"outlook_price_{months}_{k}"))
+                                  for k in ("low", "mid", "high")}}
+            for months in outlook.PRICE_HORIZONS
+            if values.get(f"outlook_price_{months}_mid") is not None]}
+
+
 def company_view(stock, period, values, trust):
     status = values.get("valuation_fair_status")
     fair = None
@@ -61,6 +76,7 @@ def company_view(stock, period, values, trust):
             ("pe_percentile", "valuation_pe_percentile"))},
         "fair": fair,
         "fair_reason": None if status in (None, 0) else REASONS.get(int(status)),
+        "outlook": outlook_view(values),
         "sector_metrics": [
             {"title": title, "value": clean(values[key])}
             for key, title in report.SECTOR_METRICS.items() if key in values],
@@ -107,6 +123,7 @@ def build_payload(stocks, now):
             "signal_companies": evidence.get("companies"),
             "out_of_sample": evidence.get("sample") == "out_of_sample",
             "valuation": evidence.get("valuation_range_3m"),
+            "outlook": outlook.load_table()["check"],
             "forward": forward_summary(),
         },
     }

@@ -235,6 +235,15 @@
 - **يعتمد على:** `daily_report`. **الاختبارات:** `test_site`، `tools/check_site.js`، `tools/check_site_access.sh`.
 - **مشاكل معروفة:** لم يُختبر مع Supabase الفعلي.
 
+## `outlook.py`
+- **الإصدار:** 1. **الحالة:** على فرع العمل، غير مدموج.
+- **الغرض:** نمط آخر 4 أرباع ← احتمال تحسن الربح لربعين، وثلاثة سيناريوهات سعر لـ3 و6 و12 شهرًا (D-007).
+- **المدخلات:** الإيراد وصافي الربح الفصليان، `decision_score`، `valuation_price`، `outlook_table.json`. **المخرجات:** `outlook_*`.
+- **القاعدة:** يقرأ `financial_statements` و`financial_metrics`؛ يكتب `financial_metrics`.
+- **يعتمد على:** محرك القرار والتقييم. يقرؤه `daily_report` و`site_publish`.
+- **الاختبارات:** `test_outlook`، والقياس `tools/measure_outlook.py`.
+- **مشاكل معروفة:** النمط النادر بلا نسبة (الإنماء الآن). أفق 12 شهرًا ضعيف الثقة. العينة هابطة.
+
 ## أدوات مساندة
 - `tools/collect_universe.py` و`measure_universe.py`: قياس الدرجة على 204 شركات خارج العينة. لا يكتبان في القاعدة.
 - `tools/measure_score.py`: صواب الدرجة تاريخيًا بإعادة تشغيل المحركات عند كل ربع. لا يكتب في القاعدة.

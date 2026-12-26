@@ -1,7 +1,7 @@
 import { PUBLISHABLE_KEY, SUPABASE_URL } from "./config.js";
 
 const STORE = "stock-monitor-session";
-const SCHEMA = 1;
+const SCHEMA = 2;
 const MODELS = { standard: "عادي", bank: "بنك", insurance: "تأمين" };
 const STALE_HOURS = 48;
 const main = document.getElementById("main");
@@ -184,6 +184,7 @@ function rankingView() {
       h("td", {}, scoreBar(c.score)),
       h("td", { class: "num" }, num(c.price, 2)),
       h("td", { class: "num wide" }, num(c.pe, 1)),
+      h("td", {}, c.outlook.stance ?? "—"),
       h("td", { class: "wide small" }, fairPlace(c)),
       h("td", { class: "num wide" }, num(c.verified, 0, "%")),
       h("td", { class: "wide small" }, c.note || ""))));
@@ -197,7 +198,7 @@ function rankingView() {
     h("div", { class: "filters" }, search, model),
     h("section", { class: "scroll" }, count, h("table", {},
       h("thead", {}, h("tr", {}, ...[["#"], ["الشركة"], ["الدرجة من 100"], ["السعر"], ["مكرر الربح", 1],
-        ["السعر والنطاق التقديري", 1], ["أرقام مؤكدة", 1], ["ملاحظة", 1]]
+        ["التوقع"], ["السعر والنطاق التقديري", 1], ["أرقام مؤكدة", 1], ["ملاحظة", 1]]
         .map(([t, wide]) => h("th", { scope: "col", class: wide ? "wide" : null }, t)))), body)),
     disclaimer(), h("section", {}, h("h2", {}, "أحداث آخر 14 يومًا"), ...news)];
 }
@@ -244,6 +245,27 @@ function roundBar(x, zero, width, end) {
   return `M${x},${zero}V${end + s * r}Q${x},${end} ${x + r},${end}H${x + width - r}Q${x + width},${end} ${x + width},${end + s * r}V${zero}Z`;
 }
 
+const QUARTERS = { 1: "جيد", 0: "متساوٍ", "-1": "سيئ" };
+
+function outlookView(c) {
+  const o = c.outlook, check = data.confidence.outlook.price;
+  const last = c.quarters.slice(-4).reverse();
+  return h("section", {}, h("h2", {}, "التوقع"),
+    o.quarters ? [h("p", {}, "التوقع: ", h("b", {}, o.stance ?? "غير متاح، النمط نادر"), ". ",
+        missing(o.profit_1) ? "" : `تحسن ربح الربع القادم عن السنة السابقة: ${num(o.profit_1, 0, "%")}، والذي بعده: ${num(o.profit_2, 0, "%")}.`),
+      h("p", {}, `آخر 4 أرباع مقارنة بالسنة السابقة: ${o.quarters.map((q, i) =>
+        `${last[i] ? `${quarterName(last[i].period)} ` : ""}${QUARTERS[q]}`).join("، ")}.`),
+      h("p", { class: "muted small" }, "النسبة هي عدد المرات التي تحسن فيها الربح بعد النمط نفسه في شركات أخرى. ليست احتمال ارتفاع السهم.")]
+      : h("p", {}, "لا توقع للأرباح: أرباع ناقصة أو غير قابلة للمقارنة."),
+    o.price.length ? [h("div", { class: "scroll" }, h("table", {},
+      h("thead", {}, h("tr", {}, ["المدة", "سلبي", "متحفظ", "متفائل"].map((t) => h("th", { scope: "col" }, t)))),
+      h("tbody", {}, o.price.map((p) => h("tr", {},
+        h("th", { scope: "row" }, `${p.months === 12 ? "12 شهرًا (ضعيف الثقة)" : `${p.months} أشهر`}`),
+        ...[p.low, p.mid, p.high].map((v) => h("td", { class: "num" }, num(v, 1)))))))),
+      h("p", { class: "muted small" }, `السعر الآن ${num(c.price, 2)}. النطاق من أداء شركات مشابهة شاملًا التوزيعات. بعد 6 أشهر وقع ${
+        num(check["6"].inside, 0, "%")} من الحالات داخله، و${num(check["6"].above, 0, "%")} فوق المتفائل، و${num(check["6"].below, 0, "%")} تحت السلبي.`)] : null);
+}
+
 function fairChart(c) {
   const f = c.fair, W = 320, points = [f.low, f.high, f.base, c.price];
   const min = Math.min(...points), max = Math.max(...points), pad = (max - min) * .12 || 1;
@@ -281,6 +303,7 @@ function companyView(symbol) {
         h("p", { class: "muted small" }, `إذا زاد العائد المطلوب 1% تتغير القيمة الذاتية ${num(c.fair.rate_effect, 0, "%")}، وإذا قل النمو 1% تتغير ${num(c.fair.growth_effect, 0, "%")}.`)]
         : h("p", {}, fairPlace(c)),
       h("p", { class: "muted small" }, "تقدير يعتمد على افتراضات، ولم يثبت أنه يتنبأ بالسعر.")),
+    outlookView(c),
     c.quarters.length ? h("section", {}, h("h2", {}, "آخر الأرباع"),
       h("div", { class: "charts" }, barChart("الإيرادات", c.quarters, "revenue"), barChart("صافي الربح", c.quarters, "net_income")),
       h("details", {}, h("summary", {}, "عرض الأرقام في جدول"), h("div", { class: "scroll" }, h("table", {},
@@ -309,6 +332,10 @@ function confidenceView() {
     ["الدرجة", s ? range(s) : "غير مقاس", s ? `مرات تفوق الأعلى درجة بعد 3 أشهر، والصدفة 50%. ${
       s.low > 50 ? "أفضل من الصدفة في قياس تجريبي" : "لم يثبت أنها أفضل من الصدفة"}${
       k.out_of_sample ? `، على ${k.signal_companies} شركة لم تُضبط عليها` : ""}` : ""],
+    ["توقع ربح الربع القادم", k.outlook.profit["1"].calibration.map((x) => `قيل ${num(x.said, 0, "%")} فحدث ${num(x.happened, 0, "%")}`).join("، "),
+      "مقارنة ما قاله النظام بما تحقق"],
+    ["نطاق السعر بعد 6 أشهر", num(k.outlook.price["6"].inside, 0, "%"), "وقعت داخل النطاق، والمطلوب 50%"],
+    ["نطاق السعر بعد 12 شهرًا", num(k.outlook.price["12"].inside, 0, "%"), `ضعيف الثقة: ${num(k.outlook.price["12"].below, 0, "%")} تحت السلبي، والمطلوب 25%`],
     ["نطاق القيمة", v ? range(v) : "غير مقاس", v && v.low <= 50 ? "لم يثبت أنه يتنبأ بالسعر" : ""],
     ["الاختبار الفعلي", !f ? "لم يبدأ" : missing(f.accuracy) ? `${f.days} يوم مسجل` : range(f),
       f && missing(f.accuracy) ? "أول نتيجة بعد 90 يومًا من بدايته" : ""],

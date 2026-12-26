@@ -13,6 +13,7 @@ from common import fetch_all
 from confidence import (
     QUARTERS, data_confidence, load_evidence, missing_needs, model_coverage)
 from fair_value import REASONS
+import outlook
 from forward_test import HORIZON_DAYS, forward_summary
 
 supabase = create_client(
@@ -43,6 +44,8 @@ SECTOR_METRICS = {
     "insurance_q_premium_growth_yoy": "نمو إيراد التأمين",
 }
 METRICS += SECTOR_METRICS
+METRICS += outlook.NAMES
+QUARTER_WORDS = {1: "جيد", 0: "متساوٍ", -1: "سيئ"}
 
 EVENT_NAMES = {
     "acquisition_merger": "استحواذ", "capital_action": "رأس المال",
@@ -179,6 +182,33 @@ def valuation_lines(companies):
                     "الحساسية للطريقة الذاتية وحدها."]
 
 
+def outlook_lines(companies):
+    """الأرباع حقائق، والنسب تكرار مقاس، والسعر ثلاثة سيناريوهات."""
+
+    lines = ["", "### التوقع: متفائل أو متحفظ أو سلبي", "",
+             "| الشركة | آخر 4 أرباع (الأحدث أولًا) | تحسن ربح الربع القادم | الذي بعده | التوقع "
+             "| السعر | 6 أشهر: سلبي | متحفظ | متفائل |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for stock, _, v in companies:
+        if v.get("outlook_price_6_mid") is None and v.get("outlook_profit_1") is None:
+            continue
+        found = [v.get(f"outlook_quarter_{i}") for i in range(1, 5)]
+        text = "أرباع ناقصة" if None in found else "، ".join(QUARTER_WORDS[int(x)] for x in found)
+        lines.append(
+            f"| {cell(stock['company_name'])} | {text} "
+            f"| {number(v.get('outlook_profit_1'), 0, '%')} "
+            f"| {number(v.get('outlook_profit_2'), 0, '%')} "
+            f"| {outlook.stance(v.get('outlook_profit_1')) or '—'} "
+            f"| {number(v.get('valuation_price'), 2)} "
+            + "".join(f"| {number(v.get(f'outlook_price_6_{k}'), 1)} "
+                      for k in ("low", "mid", "high")) + "|")
+    if len(lines) == 5:
+        return []
+    return lines + ["", "النسبة: كم مرة تحسن الربح عن السنة السابقة بعد نمط الأرباع نفسه. "
+                    "ليست احتمال ارتفاع السهم.",
+                    "نطاق السعر من شركات مشابهة: نحو نصف الحالات وقعت داخله."]
+
+
 def sector_lines(companies):
     lines = []
     for stock, period, v in companies:
@@ -263,6 +293,7 @@ def build_report(companies, news, now, trust=None, evidence=None, forward=None):
         lines += ["", f"بلا درجة: {'، '.join(missing)}"]
 
     lines += valuation_lines(companies)
+    lines += outlook_lines(companies)
     lines += sector_lines(companies)
     lines += confidence_lines(companies, trust, evidence, forward)
     lines += ["", f"### أحداث آخر {NEWS_DAYS} يومًا", ""]

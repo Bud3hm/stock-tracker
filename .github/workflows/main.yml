@@ -203,6 +203,18 @@ jobs:
 
 
       # ======================================================
+      # 14ب) Outlook (سيناريوهات للعرض فقط)
+      # ======================================================
+
+      - name: Run Outlook
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+        run: python outlook.py
+
+
+      # ======================================================
       # 15) Arabic News (فشلها لا يمنع التقرير)
       # ======================================================
 
