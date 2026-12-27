@@ -5,15 +5,20 @@
 None = غير مقاس، ويُعرض كذلك.
 """
 
+import csv
 import json
 import random
 from collections import namedtuple
+from datetime import date, timedelta
 from pathlib import Path
 
+from sector_metrics import ratio_rows
 from statement_reconciler import CORE_ITEMS, close
 
+THIRD_SOURCE = Path(__file__).with_name("third_source_checks.csv")
 EVIDENCE_FILE = Path(__file__).with_name("score_evidence.json")
 QUARTERS = 8
+RATIO_DAYS = 200      # ربع، وشهران لإعلان السنوي، ثم الفحص الربعي
 
 # ما يحتاجه محلل القطاع عادة. قائمة تقديرية تُراجع، وليست قياسًا إحصائيًا.
 MODEL_NEEDS = {
@@ -24,8 +29,8 @@ MODEL_NEEDS = {
     },
     "bank": {
         "الربحية": True, "النمو": True, "حقوق الملكية إلى الأصول": True,
-        "هامش التمويل": True, "التكلفة إلى الدخل": True, "القروض المتعثرة": False,
-        "القروض والودائع": True, "كفاية رأس المال": False,
+        "هامش التمويل": True, "التكلفة إلى الدخل": True, "القروض المتعثرة": "official",
+        "القروض والودائع": True, "كفاية رأس المال": "official",
     },
     "insurance": {
         "الربحية": True, "النمو": True, "حقوق الملكية إلى الأصول": True,
@@ -37,9 +42,28 @@ MODEL_NEEDS = {
 DataTrust = namedtuple("DataTrust", "verified latest_verified latest_period compared agreed missing")
 
 
-def is_verified(row):
-    """مصدران متفقان، أو إفصاح مُدخل يؤيده أحدهما. المصدر الوحيد لا يكفي."""
+def third_values(symbol, path=THIRD_SOURCE):
+    """{(ربع، بند): القيمة التي وُجدت كما هي في القوائم الرسمية أو موقع أرقام} (tools/check_official.py)."""
+    if not Path(path).exists():
+        return {}
+    with open(path, encoding="utf-8", newline="") as handle:
+        return {(r["period"], r["item"]): float(r["value"])
+                for r in csv.DictReader(handle) if r["symbol"] == symbol[:4]}
 
+
+def with_third(rows, symbol):
+    known = third_values(symbol)
+    return [{**r, "third_value": known.get((str(r["period_end"])[:7], r["item"]))
+             if r["period_type"] == "3M" else None} for r in rows]
+
+
+def is_verified(row):
+    """مصدران متفقان على الرقم المعتمد، والثالث يُحتسب. المصدر الوحيد لا يكفي."""
+
+    # رقم تغير بعد مطابقته يفقد التأكيد، فلا ينتقل إلى الرقم الجديد
+    third = row.get("third_value")
+    if third is not None and row["value"] is not None and close(float(row["value"]), third):
+        return True
     a, b = row.get("yahoo_value"), row.get("stockanalysis_value")
     if row["status"] == "confirmed":
         return True
@@ -92,13 +116,21 @@ def data_confidence(checks, model):
         sum(k not in rows for k in wanted))
 
 
+def present(state, today=None):
+    """"official": يُحسب موجودًا ما دام آخر إدخال من القوائم الرسمية حديثًا."""
+    if state != "official":
+        return state
+    latest = max((r["period_end"] for r in ratio_rows()), default="")
+    return latest >= ((today or date.today()) - timedelta(days=RATIO_DAYS)).isoformat()
+
+
 def model_coverage(model):
     needs = MODEL_NEEDS.get(model)
-    return None if needs is None else 100 * sum(needs.values()) / len(needs)
+    return None if needs is None else 100 * sum(map(present, needs.values())) / len(needs)
 
 
 def missing_needs(model):
-    return [name for name, present in MODEL_NEEDS.get(model, {}).items() if not present]
+    return [name for name, state in MODEL_NEEDS.get(model, {}).items() if not present(state)]
 
 
 # ============================================================

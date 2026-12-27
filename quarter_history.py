@@ -5,7 +5,7 @@
 """
 
 from common import fetch_all
-from confidence import is_verified, quarter_labels
+from confidence import is_verified, quarter_labels, with_third
 from statement_reconciler import REVIEW, close
 
 QUARTERS = 20
@@ -81,17 +81,17 @@ def build_history(statements, checks):
         "annual": None if checks is None else annual_checks(quarters, checks)}
 
 
-def read_history(supabase, stock_id):
+def read_history(supabase, stock_id, symbol):
     statements = fetch_all(
         lambda: supabase.table("financial_statements").select("metric,period_end,value")
         .eq("stock_id", stock_id).in_("metric", [f"quarterly{i}" for i in ITEMS]),
         ("period_end", "metric"))
     try:
-        checks = fetch_all(
+        checks = with_third(fetch_all(
             lambda: supabase.table("statement_checks")
             .select("item,period_end,period_type,value,status,yahoo_value,stockanalysis_value")
             .eq("stock_id", stock_id).in_("item", list(ITEMS)),
-            ("period_end", "period_type", "item"))
+            ("period_end", "period_type", "item")), symbol)
     except Exception as error:
         print(f"::warning::quarter_history: تعذرت قراءة statement_checks: {error}", flush=True)
         checks = None

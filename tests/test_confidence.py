@@ -111,3 +111,31 @@ def test_report_without_new_tables(load):
     assert get("forward_test").run_forward_test() is None
     text = get("daily_report").run_daily_report()
     assert "لم يبدأ" in text and "| البيانات | غير مقاس" in text
+
+
+def test_third_source_confirms_only_the_exact_number_it_matched():
+    row = check("2026-09", "NetIncome", "single", 45.39e6, None, 45.39e6)
+    assert not c.is_verified(row)
+    assert c.is_verified({**row, "third_value": 45.39e6})
+    # عُدّل الرقم بعد المطابقة: يفقد التأكيد
+    assert not c.is_verified({**row, "value": 50e6, "third_value": 45.39e6})
+    assert not c.is_verified({**row, "value": None, "third_value": 45.39e6})
+
+
+def test_third_source_file_is_clean_and_annual_rows_never_use_it():
+    import csv
+    with open(c.THIRD_SOURCE, encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len({(r["symbol"], r["period"], r["item"]) for r in rows}) == len(rows)
+    assert all(r["kind"] in ("official", "argaam") and r["url"].startswith("https://") for r in rows)
+    first = rows[0]
+    got = c.with_third([{"period_type": kind, "item": first["item"], "period_end": first["period"] + "-30"}
+                        for kind in ("3M", "12M")], first["symbol"] + ".SR")
+    assert [r["third_value"] for r in got] == [float(first["value"]), None]
+
+
+def test_official_ratios_count_only_while_recent():
+    from datetime import date
+    newest = date.fromisoformat(max(r["period_end"] for r in c.ratio_rows()))
+    assert c.present("official", newest) and not c.present("official", date(newest.year + 1, 12, 31))
+    assert c.present(True) is True and c.present(False) is False

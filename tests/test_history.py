@@ -55,7 +55,7 @@ def test_unreadable_checks_are_not_reported_as_passed(load, capsys):
     db = FakeSupabase([stock(1, "1150.SR")])
     db.tables["financial_statements"] = [quarter("2024-03", 1e8)]
     db.denied.add(("select", "statement_checks"))
-    found = h.read_history(db, 1)
+    found = h.read_history(db, 1, "4190.SR")
     assert found["annual"] is None and found["items"]["net_income"]["marks"] == [None]
     assert "statement_checks" in capsys.readouterr().out
 

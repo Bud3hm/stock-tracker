@@ -88,7 +88,7 @@ def company_view(stock, period, values, trust):
         "verified": clean(trust.verified, 0) if trust else None,
         "latest_verified": clean(trust.latest_verified, 0) if trust else None,
         "price_date": report.price_day(values),
-        "note": report.notes(values), "history": read_history(report.supabase, stock["id"]),
+        "note": report.notes(values), "history": read_history(report.supabase, stock["id"], stock["symbol"]),
     }
 
 

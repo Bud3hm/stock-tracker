@@ -16,15 +16,17 @@ OFFICIAL_TITLES = {
 }
 
 
+def ratio_rows(path=OFFICIAL_RATIOS):
+    if not Path(path).exists():
+        return []
+    with open(path, encoding="utf-8-sig", newline="") as handle:
+        return [r for r in csv.DictReader(handle) if r["url"].startswith("https://")]
+
+
 def official_ratios(symbol, period_end, path=OFFICIAL_RATIOS):
     """{عنوان: نسبة مئوية} للفترة نفسها فقط: ربع لم يُدخل يبقى ناقصًا ولا يأخذ قيمة سابقه."""
-    if not Path(path).exists():
-        return {}
-    with open(path, encoding="utf-8-sig", newline="") as handle:
-        return {OFFICIAL_TITLES[row["name"]]: float(row["value"])
-                for row in csv.DictReader(handle)
-                if row["symbol"] == symbol and row["period_end"] == str(period_end)
-                and row["url"].startswith("https://")}
+    return {OFFICIAL_TITLES[row["name"]]: float(row["value"]) for row in ratio_rows(path)
+            if row["symbol"] == symbol and row["period_end"] == str(period_end)}
 
 
 def ratio(top, bottom, scale=100):

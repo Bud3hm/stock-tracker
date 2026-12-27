@@ -519,7 +519,7 @@ function companyView(symbol) {
     freshness(),
     adviceView(c),
     h("section", {}, h("h2", {}, "الدرجة"), facts([["الدرجة", num(c.score)], ["الفرصة", num(c.opportunity)],
-      ["المخاطر", num(c.risk)], ["أرقام أكدها مصدران", num(c.verified, 0, "%")]])),
+      ["المخاطر", num(c.risk)], ["أرقام مؤكدة", num(c.verified, 0, "%")]])),
     h("section", {}, h("h2", {}, "السعر والتقييم"),
       facts([[c.price_date ? `السعر في ${ltr(c.price_date)}` : "السعر", num(c.price, 2)], ["مكرر الربح", num(c.pe, 1)], ["القيمة الدفترية", num(c.pb, 2)],
         ["أغلى من تاريخها", num(c.pe_percentile, 0, "%")]]),
@@ -546,8 +546,8 @@ function confidenceView() {
   const rows = [
     ["البيانات: اتفاق المصدرين", k.compared ? num(100 * k.agreed / k.compared, 0, "%") : "غير مقاس",
       `${k.agreed} من ${k.compared} رقمًا متوفرًا في المصدرين`],
-    ["البيانات: أرقام مؤكدة", missing(k.verified) ? "غير مقاس" : num(k.verified, 0, "%"), "أكدها مصدران. الباقي أغلبه من مصدر واحد"],
-    ...k.models.map((m) => [`النموذج: ${MODELS[m.model] ?? m.model}`, num(m.coverage, 0, "%"), `الناقص: ${m.missing.join("، ")}`]),
+    ["البيانات: أرقام مؤكدة", missing(k.verified) ? "غير مقاس" : num(k.verified, 0, "%"), "أكدها مصدران، أو القوائم الرسمية، في آخر 8 أرباع. الباقي أغلبه من مصدر واحد"],
+    ...k.models.map((m) => [`النموذج: ${MODELS[m.model] ?? m.model}`, num(m.coverage, 0, "%"), m.missing.length ? `الناقص: ${m.missing.join("، ")}` : "البنود الأساسية متوفرة، وبعضها للعرض ولا يدخل في الدرجة"]),
     ["الدرجة", s ? range(s) : "غير مقاس", s ? `مرات تفوق الأعلى درجة بعد 3 أشهر، والصدفة 50%. ${
       s.low > 50 ? "أفضل من الصدفة في قياس تجريبي" : "لم يثبت أنها أفضل من الصدفة"}${
       k.out_of_sample ? `، على ${k.signal_companies} شركة لم تُضبط عليها` : ""}` : ""],

@@ -11,7 +11,7 @@ from supabase import create_client
 
 from common import fetch_all
 from confidence import (
-    QUARTERS, data_confidence, load_evidence, missing_needs, model_coverage)
+    QUARTERS, data_confidence, load_evidence, missing_needs, model_coverage, with_third)
 from fair_value import REASONS
 import advisor
 import outlook
@@ -93,7 +93,7 @@ def data_trust(stock):
         .select("item,period_end,period_type,value,status,yahoo_value,stockanalysis_value")
         .eq("stock_id", stock["id"]).eq("period_type", "3M"),
         ("period_end", "item"))
-    return data_confidence(rows, stock.get("analysis_model") or "standard")
+    return data_confidence(with_third(rows, stock["symbol"]), stock.get("analysis_model") or "standard")
 
 
 def percent_range(result):
@@ -129,7 +129,7 @@ def confidence_lines(companies, trust, evidence, forward):
                      f"{number(100 * agreed / compared if compared else None, 0, '%')} "
                      f"| حيث يتوفر المصدران معًا ({agreed} من {compared} رقمًا) |")
         lines.append(f"| البيانات: أرقام مؤكدة | {number(average, 0, '%')} "
-                     f"| أكدها مصدران من كل الأرقام الأساسية، آخر {QUARTERS} أرباع. "
+                     f"| أكدها مصدران أو القوائم الرسمية، من كل الأرقام الأساسية، آخر {QUARTERS} أرباع. "
                      "الباقي أغلبه من مصدر واحد، وليس خطأ مثبتًا |")
     else:
         lines.append("| البيانات | غير مقاس | سجل مقارنة المصادر غير متاح |")
@@ -138,7 +138,7 @@ def confidence_lines(companies, trust, evidence, forward):
     for model in sorted({s.get("analysis_model") or "standard" for s, _, _ in companies},
                         key=list(titles).index):
         lines.append(f"| النموذج: {titles[model]} | {number(model_coverage(model), 0, '%')} "
-                     f"| اكتمال البنود. الناقص: {'، '.join(missing_needs(model))} |")
+                     f"| اكتمال البنود. الناقص: {'، '.join(missing_needs(model)) or 'لا شيء'} |")
 
     value, meaning = signal_text(evidence)
     lines.append(f"| الإشارة | {value} | صواب ترتيب الأفضل بعد 3 أشهر. {meaning} |")
@@ -411,7 +411,7 @@ def run_daily_report():
 
     histories = {}
     try:
-        histories = {s["id"]: read_history(supabase, s["id"]) for s in stocks}
+        histories = {s["id"]: read_history(supabase, s["id"], s["symbol"]) for s in stocks}
     except Exception as error:   # فحص إضافي: لا يوقف التقرير
         print(f"::warning::تعذر فحص الأرباع القديمة: {error}", flush=True)
 

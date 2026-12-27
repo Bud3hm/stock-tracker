@@ -1,12 +1,14 @@
 """
-مطابقة ربع واحد مع القوائم المالية الرسمية (PDF كما ينشرها موقع أرقام). قراءة فقط، ولا يكتب في القاعدة.
+مطابقة ربع واحد مع القوائم المالية الرسمية (PDF كما ينشرها موقع أرقام). لا يكتب في القاعدة.
+--record يحفظ المطابق في third_source_checks.csv ليُحتسب مؤكدًا في الموقع.
 
-python tools/check_official.py 2026-09 values.log مجلد_فارغ_خارج_المستودع
+python tools/check_official.py 2026-09 values.log مجلد_فارغ_خارج_المستودع [--record]
 
 values.log: سجل tools/check_sources.py (أسطر @@VALUE). يحتاج pdftotext وpdftoppm وtesseract.
 "غير موجود" تعني أن الرقم لم يُعثر عليه بجوار اسم بنده، وليست إثبات خطأ: افتح الملف قبل الحكم.
 """
 
+import csv
 import re
 import subprocess
 import sys
@@ -24,10 +26,13 @@ LABELS = {
     "TotalRevenue": r"revenue|sales",
     "NetIncome": r"shareholder|equity holder|owners|parent|net (profit|income|loss)|(profit|loss|income).{0,30}period",
     "OperatingCashFlow": r"operating activit|cash.*operating",
+    "GrossProfit": r"gross (profit|income|margin)",
+    "OperatingIncome": r"operating (profit|income|loss)|from (main |continuing )?operations|operations",
     "TotalAssets": r"total ?assets",
     "StockholdersEquity": r"equity|shareholders",
 }
 BALANCE = ("TotalAssets", "StockholdersEquity")
+RECORD = Path(__file__).resolve().parent.parent / "third_source_checks.csv"
 FIRST_PAGES, FEW_WORDS = 12, 120
 
 
@@ -96,14 +101,41 @@ def is_listed(value, item, lines):
     """هل يظهر الرقم (بالريال أو الألف أو المليون) في سطر بنده أو السطر المجاور؟"""
     # مصدرنا الثاني يقرّب إلى المليون، ومجموع أرباع النقد يراكم التقريب
     rounded = value % 1e6 == 0 or item == "OperatingCashFlow"
-    allowed = max((1.8e6 if item == "OperatingCashFlow" else 0.6e6) if rounded else 2e4,
-                  1e-4 * abs(value))
+    allowed = min(0.005 * abs(value),
+                  max((1.8e6 if item == "OperatingCashFlow" else 0.6e6) if rounded else 2e4,
+                      1e-4 * abs(value)))
     for index, line in enumerate(lines):
         if re.search(LABELS[item], " ".join(lines[max(0, index - 1):index + 2]), re.I):
             if any(abs(n * unit - abs(value)) <= allowed
                    for n in numbers(line) for unit in (1, 1e3, 1e6)):
                 return True
     return False
+
+
+def record(results, values, quarter):
+    """يضيف المطابق إلى third_source_checks.csv. الربع الرابع لا يُضاف: القوائم السنوية لا تعرضه وحده."""
+    with open(RECORD, encoding="utf-8", newline="") as handle:
+        rows = {(r["symbol"], r["period"], r["item"]): r for r in csv.DictReader(handle)}
+    year, month = quarter.split("-")
+    before = f"{year}-{int(month) - 3:02d}"
+    added = 0
+    for symbol, url, result in results:
+        for item, state in (result.items() if isinstance(result, dict) else ()):
+            if state != "مطابق" or month == "12" and item not in BALANCE:
+                continue
+            # تراكمي مطابق يؤكد الربع فقط إن كان ما قبله مؤكدًا
+            if item == "OperatingCashFlow" and month != "03" and (symbol, before, item) not in rows:
+                continue
+            key = (symbol, quarter, item)
+            added += key not in rows
+            rows[key] = {"symbol": symbol, "period": quarter, "item": item, "kind": "official",
+                         "value": f"{values[(symbol, '3M', item, quarter)]:.0f}", "url": url}
+    with open(RECORD, "w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, ["symbol", "period", "item", "value", "kind", "url"],
+                                lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows[key] for key in sorted(rows))
+    print(f"أُضيف {added} رقمًا مؤكدًا إلى {RECORD.name}")
 
 
 def check(symbol, url, values, quarter, folder):
@@ -124,7 +156,7 @@ def check(symbol, url, values, quarter, folder):
     return result
 
 
-def main(quarter, log, folder):
+def main(quarter, log, folder, save=False):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     year, month = quarter.split("-")
@@ -157,9 +189,12 @@ def main(quarter, log, folder):
         states = [r[item] for _, _, r in results if isinstance(r, dict)]
         print(f"## {item}: {states.count('مطابق')}/{len(symbols)}")
     print(f"{time.time() - started:.0f} ثانية")
+    if save:
+        record(results, values, quarter)
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4:
+    options = [a for a in sys.argv[1:] if a != "--record"]
+    if len(options) != 3:
         sys.exit(__doc__)
-    main(*sys.argv[1:])
+    main(*options, save="--record" in sys.argv)
