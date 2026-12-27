@@ -145,7 +145,11 @@ def reconcile(sources, derived=None):
                     (period_type, period_end, item), sources[name],
                     derived.get(name, set()), annual_agreed)
                 passed, failed = passed + good, failed + total - good
-            return -failed, max(own), len(own), name == "yahoo"
+            # الإفصاح الرسمي يحكم على السلسلة كلها: من يخالفه لا تُؤخذ منه بقية فتراتها.
+            agreed = [close(sources[name][k], official[k]) for p in own
+                      if (k := (period_type, p, item)) in official]
+            return (sum(agreed) - agreed.count(False), -failed,
+                    max(own), len(own), name == "yahoo")
 
         primary[(period_type, item)] = (max(("yahoo", "stockanalysis"), key=rank), status)
 

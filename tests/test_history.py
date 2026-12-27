@@ -35,6 +35,12 @@ def test_missing_quarter_stays_empty_and_blocks_the_year():
     assert found["annual"] == []
 
 
+def test_quarter_ruled_a_gap_hides_the_leftover_stored_number():
+    rows = [quarter(label, 1e8) for label in LABELS]
+    found = h.build_history(rows, [check("2024-06", None, "gap", second=1e8)])
+    assert found["items"]["net_income"]["values"] == [1e8, None, 1e8, 1e8, 1e8]
+
+
 @pytest.mark.parametrize("annual, ok, gap", [(4.02e8, True, -0.5), (3.6e8, False, 11.1)])
 def test_quarters_are_summed_against_yahoo_year(annual, ok, gap):
     rows = [quarter(label, 1e8) for label in LABELS]

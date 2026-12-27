@@ -113,12 +113,42 @@ def test_quarters_must_add_up_to_the_agreed_year():
     assert (got["value"], got["source"]) == (10e6, "stockanalysis")
 
 
+def test_every_official_row_is_usable_and_unique():
+    import csv
+    with open(src.OFFICIAL_FILE, encoding="utf-8-sig", newline="") as handle:
+        rows = list(csv.DictReader(handle))
+    keys = {(r["symbol"], r["period_type"], r["period_end"], r["item"]) for r in rows}
+    assert len(keys) == len(rows)
+    loaded = {s: src.load_official(s) for s in {r["symbol"] for r in rows}}
+    assert sum(map(len, loaded.values())) == len(rows)
+    # الربح الإجمالي = الإيراد - التكلفة في كل ربع أُدخلت بنوده الثلاثة
+    for values in loaded.values():
+        for (kind, end, item), gross in values.items():
+            if item == "GrossProfit":
+                parts = [values[(kind, end, i)] for i in ("TotalRevenue", "CostOfRevenue")]
+                assert parts[0] - parts[1] == gross
+
+
 def test_undecidable_conflict_is_flagged_and_official_wins():
     # ربح مهارة للربع الثالث 2025: Yahoo لا يطابق إفصاح الشركة
     yahoo, second = series("NetIncome", [44.46]), series("NetIncome", [50])
     assert decide(yahoo, second)[(Q[0], "NetIncome")]["status"] == "unresolved"
     got = decide(yahoo, second, series("NetIncome", [61.4]))[(Q[0], "NetIncome")]
     assert (got["value"], got["source"]) == (61.4e6, "official")
+
+
+def test_official_disclosure_decides_the_whole_conflicting_series():
+    # نقد الإنماء: Yahoo يطابق الإفصاح، والمصدر الآخر أطول لكنه يخالفه
+    item = "OperatingCashFlow"
+    yahoo = {k: v for k, v in series(item, [0, 578, -217, -2850, 8057]).items() if k[1] != Q[0]}
+    second = series(item, [-7481, 4551, -12447, -8500, 1395])
+    before = decide(yahoo, second)
+    assert before[(Q[3], item)]["value"] == -8500e6
+    got = decide(yahoo, second, {("3M", Q[4], item): 8057e6})
+    assert (got[(Q[3], item)]["value"], got[(Q[3], item)]["source"]) == (-2850e6, "yahoo")
+    assert got[(Q[0], item)]["value"] is None and got[(Q[0], item)]["status"] == "gap"
+    # والعكس: إفصاح يوافق المصدر الآخر يبقيه
+    assert decide(yahoo, second, {("3M", Q[4], item): 1395e6})[(Q[3], item)]["value"] == -8500e6
 
 
 def test_restated_quarter_is_not_decided_by_the_old_annual_total():

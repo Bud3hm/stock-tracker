@@ -29,6 +29,9 @@ def load(monkeypatch):
             monkeypatch.setattr(requests, "get", yahoo.get)
         for name in ENGINES:
             sys.modules.pop(name, None)
+        # الشركات هنا وهمية وإن حملت رمزًا حقيقيًا: لا تختلط بالإفصاحات الفعلية
+        sources = importlib.import_module("statement_sources")
+        monkeypatch.setattr(sources, "load_official", lambda symbol: {})
         return importlib.import_module
 
     return bind

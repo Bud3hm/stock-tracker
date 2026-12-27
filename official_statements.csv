@@ -1,3 +1,14 @@
 symbol,period_type,period_end,item,value,url
 1831.SR,3M,2025-09-30,NetIncome,61400000,https://www.saudiexchange.sa/wps/portal/saudiexchange/newsandreports/issuer-news/issuer-announcements/issuer-announcements-details/?anId=99138&anCat=1&cs=1831&locale=ar
 1831.SR,3M,2026-03-31,NetIncome,77920000,https://www.argaam.com/sa-ar/financial-reports/company-report/5268/2026/72
+4190.SR,3M,2025-09-30,TotalRevenue,2924617000,https://data.argaam.com/files/download/bead9213-f09d-4369-a090-d47a552f24ec.pdf
+4190.SR,3M,2025-09-30,CostOfRevenue,2488380000,https://data.argaam.com/files/download/bead9213-f09d-4369-a090-d47a552f24ec.pdf
+4210.SR,3M,2025-09-30,TotalRevenue,670848003,https://data.argaam.com/files/download/beffff77-b895-416f-8335-c5bc7b2ae5b0.pdf
+4210.SR,3M,2025-09-30,CostOfRevenue,572650818,https://data.argaam.com/files/download/beffff77-b895-416f-8335-c5bc7b2ae5b0.pdf
+4210.SR,3M,2025-09-30,GrossProfit,98197185,https://data.argaam.com/files/download/beffff77-b895-416f-8335-c5bc7b2ae5b0.pdf
+1150.SR,3M,2025-03-31,OperatingCashFlow,1761987000,https://argaamplus.s3.amazonaws.com/d4a06d81-4fc2-4042-96da-e145c74bf431.pdf
+1150.SR,3M,2025-06-30,OperatingCashFlow,1577947000,https://argaamplus.s3.amazonaws.com/84a35298-92fc-453b-95ed-5fa7a94efef9.pdf
+1150.SR,3M,2025-09-30,OperatingCashFlow,-2802362000,https://data.argaam.com/files/download/ee5c5132-1f7c-4d27-ad69-adb68e2b6128.pdf
+1150.SR,3M,2026-03-31,OperatingCashFlow,-216585000,https://argaamplus.s3.amazonaws.com/d4a06d81-4fc2-4042-96da-e145c74bf431.pdf
+1150.SR,3M,2026-06-30,OperatingCashFlow,-2850084000,https://argaamplus.s3.amazonaws.com/84a35298-92fc-453b-95ed-5fa7a94efef9.pdf
+1150.SR,3M,2026-09-30,OperatingCashFlow,8056630000,https://data.argaam.com/files/download/ee5c5132-1f7c-4d27-ad69-adb68e2b6128.pdf

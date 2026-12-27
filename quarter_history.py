@@ -57,10 +57,13 @@ def annual_checks(quarters, checks):
 def build_history(statements, checks):
     """checks = None إن تعذرت قراءة سجل المقارنة: تظهر الأرقام بلا علامة ولا فحص سنوي."""
 
+    # ربع قرر السجل أنه فجوة: المخزن بقية من مصدر استُبعد، فيظهر ناقصًا لا رقمًا
+    gaps = {(r["item"], str(r["period_end"])[:7]) for r in checks or []
+            if r["period_type"] == "3M" and r["value"] is None}
     quarters = {}
     for row in statements:
-        if row["value"] is not None:
-            item = row["metric"].removeprefix("quarterly")
+        item = row["metric"].removeprefix("quarterly")
+        if row["value"] is not None and (item, str(row["period_end"])[:7]) not in gaps:
             quarters.setdefault(item, {})[str(row["period_end"])[:7]] = float(row["value"])
     known = {(r["item"], str(r["period_end"])[:7]): r
              for r in checks or [] if r["period_type"] == "3M"}
