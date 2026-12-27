@@ -18,6 +18,7 @@ import outlook
 import profit_model
 from forward_test import HORIZON_DAYS, forward_results
 from quarter_history import read_history
+from sector_metrics import official_ratios
 
 supabase = create_client(
     os.environ["SUPABASE_URL"],
@@ -241,10 +242,12 @@ def sector_lines(companies):
     for stock, period, v in companies:
         found = [f"{title} {number(v[key], 1, '%')}"
                  for key, title in SECTOR_METRICS.items() if key in v]
+        found += [f"{title} {number(value, 1, '%')}"
+                  for title, value in official_ratios(stock["symbol"], period).items()]
         if found:
             lines.append(f"- **{cell(stock['company_name'])}** ({period}): {'، '.join(found)}")
     return ["", "### مؤشرات البنوك والتأمين", "", *lines,
-            "", "من مصدر واحد، ولا تدخل في الدرجة."] if lines else []
+            "", "من مصدر واحد، إلا ما كُتب بجانبه (رسمي) فمن القوائم المالية. ولا تدخل في الدرجة."] if lines else []
 
 
 def price_day(values):

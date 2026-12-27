@@ -1,6 +1,9 @@
+import csv
+
 import pytest
 
-from sector_metrics import bank_sector_metrics, insurance_sector_metrics
+from sector_metrics import (
+    OFFICIAL_RATIOS, OFFICIAL_TITLES, bank_sector_metrics, insurance_sector_metrics, official_ratios)
 from statement_sources import parse_statement
 
 
@@ -43,3 +46,13 @@ def test_new_items_are_read_from_the_page():
     values = parse_statement(html, "3M", "balance_sheet")
     assert values[("3M", "2026-09-30", "GrossLoans")] == 257215e6
     assert values[("3M", "2026-09-30", "LoanLossAllowance")] == -4504e6
+
+
+def test_official_ratio_is_never_carried_to_another_quarter():
+    found = official_ratios("1150.SR", "2026-09-30")
+    assert found["التمويل المتعثر إلى إجمالي التمويل (رسمي)"] == 0.93
+    assert official_ratios("1150.SR", "2030-12-31") == {} == official_ratios("4190.SR", "2026-09-30")
+    with open(OFFICIAL_RATIOS, encoding="utf-8") as handle:
+        rows = list(csv.DictReader(handle))
+    assert len({(r["symbol"], r["period_end"], r["name"]) for r in rows}) == len(rows)
+    assert all(r["name"] in OFFICIAL_TITLES and r["url"].startswith("https://") for r in rows)

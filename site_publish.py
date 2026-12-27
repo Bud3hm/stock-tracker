@@ -82,7 +82,9 @@ def company_view(stock, period, values, trust):
         "advice": advice_view(values, stock.get("analysis_model") or "standard", advisor.load_table()),
         "sector_metrics": [
             {"title": title, "value": clean(values[key])}
-            for key, title in report.SECTOR_METRICS.items() if key in values],
+            for key, title in report.SECTOR_METRICS.items() if key in values] + [
+            {"title": title, "value": clean(value)}
+            for title, value in report.official_ratios(stock["symbol"], period).items()],
         "verified": clean(trust.verified, 0) if trust else None,
         "latest_verified": clean(trust.latest_verified, 0) if trust else None,
         "price_date": report.price_day(values),
@@ -104,7 +106,8 @@ def build_payload(stocks, now):
 
     companies = [
         company_view(s, *report.latest_metrics(s["id"]), trust.get(s["id"])) for s in stocks]
-    companies.sort(key=lambda c: (c["score"] is None, -(c["score"] or 0)))
+    # الدرجة تُقص عند سقفها فتتساوى أعلى الشركات: الفرصة تفصل بينها في الترتيب فقط
+    companies.sort(key=lambda c: (c["score"] is None, -(c["score"] or 0), -(c["opportunity"] or 0)))
     known = [t for t in trust.values() if t]
     names = {s["id"]: s for s in stocks}
     evidence = load_evidence() or {}

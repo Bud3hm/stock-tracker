@@ -1,9 +1,30 @@
 """
 مؤشرات خاصة بالبنوك والتأمين من بنود المصدر الثاني. حساب بحت.
 
-من مصدر واحد، ولا تدخل في الدرجة حتى يثبت أثرها. غير متاح هنا: القروض المتعثرة
-وكفاية رأس المال (بنوك) ونسبة المصاريف وهامش الملاءة (تأمين)، لأنها في الإفصاحات فقط.
+من مصدر واحد، ولا تدخل في الدرجة حتى يثبت أثرها. القروض المتعثرة وكفاية رأس المال
+ليست في المصدرين: تُدخل من القوائم الرسمية في official_ratios.csv عند الفحص الربعي.
+غير متاح: نسبة المصاريف وهامش الملاءة (تأمين).
 """
+
+import csv
+from pathlib import Path
+
+OFFICIAL_RATIOS = Path(__file__).with_name("official_ratios.csv")
+OFFICIAL_TITLES = {
+    "npl_ratio": "التمويل المتعثر إلى إجمالي التمويل (رسمي)",
+    "capital_adequacy": "كفاية رأس المال (رسمي)",
+}
+
+
+def official_ratios(symbol, period_end, path=OFFICIAL_RATIOS):
+    """{عنوان: نسبة مئوية} للفترة نفسها فقط: ربع لم يُدخل يبقى ناقصًا ولا يأخذ قيمة سابقه."""
+    if not Path(path).exists():
+        return {}
+    with open(path, encoding="utf-8-sig", newline="") as handle:
+        return {OFFICIAL_TITLES[row["name"]]: float(row["value"])
+                for row in csv.DictReader(handle)
+                if row["symbol"] == symbol and row["period_end"] == str(period_end)
+                and row["url"].startswith("https://")}
 
 
 def ratio(top, bottom, scale=100):

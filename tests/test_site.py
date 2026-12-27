@@ -38,7 +38,10 @@ def site_db():
 
 def test_snapshot_is_complete_and_safe(load):
     db = site_db()
-    payload = load(db)("site_publish").publish()
+    engine = load(db)("site_publish")
+    engine.report.official_ratios = lambda symbol, period: (
+        {"نسبة رسمية": 0.93} if (symbol, period) == ("1150.SR", PERIOD) else {})
+    payload = engine.publish()
     saved = db.tables["site_snapshots"]
     assert len(saved) == 1 and saved[0]["snapshot_date"]
     json.dumps(payload, allow_nan=False)
@@ -46,7 +49,9 @@ def test_snapshot_is_complete_and_safe(load):
     assert bank["fair"]["low"] == 20.9 and bank["history"] == {
         "periods": [PERIOD[:7]], "items": {"net_income": {"values": [1.5e9], "marks": [None]}},
         "annual": []}
-    assert bank["sector_metrics"] == [{"title": "التكلفة إلى الدخل", "value": 30.45}]
+    assert bank["sector_metrics"] == [
+        {"title": "التكلفة إلى الدخل", "value": 30.45},
+        {"title": "نسبة رسمية", "value": 0.93}]
     assert loss["fair"] is None and loss["fair_reason"] == "خسارة"
     # بلا بيانات تبقى ظاهرة وناقصة، لا صفرًا
     assert unknown["symbol"] == "9999" and unknown["score"] is None

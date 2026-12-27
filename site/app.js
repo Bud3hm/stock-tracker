@@ -532,7 +532,7 @@ function companyView(symbol) {
     historyView(c),
     c.sector_metrics.length ? h("section", {}, h("h2", {}, "مؤشرات القطاع"),
       facts(c.sector_metrics.map((m) => [m.title, num(m.value, 1, "%")])),
-      h("p", { class: "muted small" }, "من مصدر واحد، ولا تدخل في الدرجة.")) : null,
+      h("p", { class: "muted small" }, "من مصدر واحد، إلا ما كُتب بجانبه (رسمي) فمن القوائم المالية. ولا تدخل في الدرجة.")) : null,
     h("section", {}, h("h2", {}, "أحداث آخر 14 يومًا"),
       data.news === null ? h("p", {}, "تعذرت قراءة الأخبار في آخر تحديث.")
         : news.length ? newsList(news) : h("p", { class: "muted" }, "لا توجد أحداث جوهرية.")),
