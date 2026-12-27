@@ -4,9 +4,11 @@ on:
   workflow_dispatch:
 
   schedule:
-    # يوميًا الساعة 9:30 صباحًا بتوقيت الرياض
-    # 06:30 UTC = 09:30 Riyadh
-    - cron: "30 6 * * *"
+    # GitHub يبدأ الجدول متأخرًا نحو 5 ساعات (وسيط 60 تشغيلًا، و90% منها دون 8).
+    # 3:13 فجرًا بتوقيت الرياض ليصل التحديث صباحًا، بأسعار آخر إغلاق.
+    - cron: "13 0 * * *"
+    # احتياطي إن أسقط GitHub الأول أو فشل: يتوقف فورًا إذا نجح تشغيل اليوم
+    - cron: "13 3 * * *"
 
 
 # لا يعمل تشغيلان على القاعدة في الوقت نفسه
@@ -19,9 +21,31 @@ permissions:
 
 jobs:
 
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      needed: ${{ steps.today.outputs.needed }}
+    steps:
+      - id: today
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          # التشغيل اليدوي ينفذ دائمًا، وتعذر الفحص لا يلغي تحديث اليوم
+          done=0
+          if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+            done=$(gh api "repos/$GH_REPO/actions/workflows/main.yml/runs?branch=main&status=success&created=>=$(date -u +%F)" --jq .total_count) || done=0
+          fi
+          echo "تشغيلات ناجحة اليوم: $done"
+          if [ "$done" = 0 ]; then echo "needed=true"; else echo "needed=false"; fi >> "$GITHUB_OUTPUT"
+
   financial-pipeline:
 
-    if: github.ref == 'refs/heads/main'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
+    needs: check
+    if: github.ref == 'refs/heads/main' && needs.check.outputs.needed == 'true'   # مفتاح الإنتاج لا يعمل مع كود فرع آخر
     runs-on: ubuntu-latest
     timeout-minutes: 60
 

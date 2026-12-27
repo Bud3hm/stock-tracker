@@ -49,3 +49,12 @@ def test_optional_stages_cannot_fail_silently():
     order = [text.index(f"python {n}.py") for n in (
         "outlook", "advisor", "decision_ledger", "forward_test", "daily_report", "site_publish")]
     assert order == sorted(order)
+
+
+def test_daily_schedule_has_a_backup_that_skips_a_finished_day():
+    text = FILES["main.yml"]
+    crons = re.findall(r'(?m)^    - cron: "(\d+) (\d+) \* \* \*"', text)
+    # كلها بعد منتصف الليل UTC: تاريخ التشغيل واحد في UTC والرياض
+    assert len(crons) == 2 and all(int(hour) < 6 for _, hour in crons)
+    assert "needs.check.outputs.needed == 'true'" in text
+    assert "|| done=0" in text and "secrets." not in text.split("financial-pipeline:\n\n    needs")[0]

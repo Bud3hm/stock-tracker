@@ -24,7 +24,7 @@ price_data (جدول مستقل) → price_history
 | اللغة | Python: ‏3.12 في CI، و3.11 في `test_metrics.yml` |
 | الاعتماديات | flask، requests، supabase (مدى محدود، بلا ملف قفل) |
 | القاعدة | `stocks`، `financial_statements`، `statement_checks`، `financial_metrics`، `price_history`، `company_news` |
-| التشغيل | `main.yml` يوميًا 06:30 UTC، و`price.yml` أيام التداول |
+| التشغيل | `main.yml` يوميًا 00:13 UTC واحتياطي 03:13، و`price.yml` أيام التداول |
 | CI | `tests.yml`: ‏pyflakes وpytest عند push وPR |
 | العينة | 21 شركة: 19 تشغيلية، بنك، تأمين |
 
