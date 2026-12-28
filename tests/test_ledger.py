@@ -32,11 +32,11 @@ def decided(load, monkeypatch, tmp_path):
     prices = monthly_closes()
     get = load(db, FakeYahoo({}))
     closes = get("closes")
-    monkeypatch.setattr(closes, "fetch_closes", lambda *_: prices)
+    monkeypatch.setattr(closes, "fetch_prices", lambda *_: {"closes": prices, "traded": prices})
     get("outlook").run_outlook()
     get("advisor").run_advisor()
     # سعر Yahoo تغير بعد القرار: السجل يحفظ ما استُخدم لا الجديد
-    monkeypatch.setattr(closes, "fetch_closes", lambda *_: {"2020-01": 1.0})
+    monkeypatch.setattr(closes, "fetch_prices", lambda *_: {"closes": {"2020-01": 1.0}, "traded": {}})
     return db, get, prices
 
 
@@ -55,6 +55,8 @@ def test_decision_is_restored_from_the_ledger_alone(load, monkeypatch, tmp_path,
     db.tables["financial_metrics"].clear()
     rows, contents = ledger.read_run("77-1")
     assert [ledger.replay(r, contents) for r in rows] == [[], []]
+    old = [{**r, "record": {k: v for k, v in r["record"].items() if k != "traded"}} for r in rows]
+    assert [ledger.replay(r, contents) for r in old] == [[], []]
     assert json.dumps(db.tables["decision_ledger"][0]) == before
 
     # الدرجة نفسها تُعاد من القوائم المحفوظة وحدها

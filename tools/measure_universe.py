@@ -31,12 +31,17 @@ SAMPLES = 2000
 
 
 def load(folder):
-    found = {}
+    found, traded = {}, {}
     for path in Path(folder).glob("*.log"):
         for line in path.open(encoding="utf-8"):
             match = re.search(r"@@CO (\S+) (\S+)", line)
             if match:
                 found[match[1]] = json.loads(zlib.decompress(base64.b64decode(match[2])))
+            match = re.search(r"@@CLOSE (\S+) (\S+) \S+ (\S+)", line)
+            if match and float(match[3]):
+                traded.setdefault(match[1], {})[match[2]] = float(match[3])
+    for symbol, company in found.items():
+        company["traded"] = {m: c for m, c in traded.get(symbol, {}).items() if m in company["prices"]}
     return {s: c for s, c in sorted(found.items()) if c["rows"] and c["prices"]}
 
 

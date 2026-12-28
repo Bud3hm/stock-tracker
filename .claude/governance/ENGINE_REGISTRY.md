@@ -257,9 +257,9 @@
 - **مشاكل معروفة:** النمط النادر بلا نسبة للربع الثاني. أفق 12 شهرًا ضعيف الثقة. العينة هابطة.
 
 ## `advisor.py` و`site/advice.js` و`site/explain.js`
-- **الإصدار:** 1. **الحالة:** يومي في `main`.
+- **الإصدار:** 2 (E-035). **الحالة:** يومي في `main`.
 - **الغرض:** قرار دخول وزيادة وتخفيف وخروج بنسبة مقاسة (D-008).
-- **المدخلات:** `decision_score`، `outlook_profit_1`، صافي الربح الفصلي، إغلاق شهري معدل من Yahoo، `advisor_table.json`. **المخرجات:** `advisor_points` و4 إشارات و4 أرقام للتفسير.
+- **المدخلات:** `decision_score`، `outlook_profit_1`، صافي الربح الفصلي، إغلاق شهري من Yahoo (معدل للاتجاه، وفعلي للمكرر)، `advisor_table.json`. **المخرجات:** `advisor_points` و4 إشارات و4 أرقام للتفسير.
 - **القاعدة:** يقرأ `financial_statements` و`financial_metrics`؛ يكتب `financial_metrics`.
 - **يعتمد على:** القرار و`outlook`. يقرؤه `daily_report` و`site_publish`.
 - **الاختبارات:** `test_advisor`، `tools/check_site.js`، والقياس `tools/measure_advisor.py`.

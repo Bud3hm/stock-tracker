@@ -2,7 +2,7 @@
 يبني advisor_table.json: ماذا حدث بعد كل مستوى قرار، وبعد كل ربح أو خسارة.
 
 python tools/measure_advisor.py DIR SCORES.json [--write]
-حدود الدرجة ونسب الأرباح في كل تاريخ من بيانات سابقة أو من التاريخ نفسه فقط.
+DIR يحوي أيضًا سجل price_history (السعر الفعلي). حدود الدرجة ونسب الأرباح في كل تاريخ من بيانات سابقة أو من التاريخ نفسه فقط.
 """
 
 import datetime
@@ -48,7 +48,8 @@ class History:
                 company = self.companies[symbol]
                 total = advisor.points(advisor.signals(
                     self.scores[quarter][symbol], self.limits[quarter],
-                    self.chances.get((quarter, symbol)), company["prices"], self.sums[symbol], month))
+                    self.chances.get((quarter, symbol)), company["prices"], company["traded"],
+                    self.sums[symbol], month))
             self.memo[symbol, month] = total
         return self.memo[symbol, month]
 

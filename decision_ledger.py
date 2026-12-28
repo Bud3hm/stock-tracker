@@ -16,7 +16,7 @@ from supabase import create_client
 import advisor
 import outlook
 import profit_model
-from closes import get_closes
+from closes import get_prices
 from common import fetch_all
 from fair_value import trailing_sums
 
@@ -88,10 +88,10 @@ def build_rows(stocks, run_id, version, now):
     for stock in stocks:
         period, daily, texts, stale = read_inputs(stock, now)
         try:
-            closes = get_closes(stock["symbol"], now.date())
+            prices = get_prices(stock["symbol"], now.date())
         except Exception as error:
             print(f"::warning::decision_ledger: {stock['symbol']} بلا أسعار: {error}", flush=True)
-            closes = {}
+            prices = {"closes": {}, "traded": {}}
         hashes = {}
         for kind in KINDS:
             hashes[f"{kind}_hash"], text = pack([[kind, *line] for line in texts[kind]])
@@ -103,7 +103,7 @@ def build_rows(stocks, run_id, version, now):
             "code_version": version, **hashes,
             "record": {
                 "symbol": stock["symbol"], "model": stock.get("analysis_model") or "standard",
-                "period": period, "values": daily, "closes": closes, "stale": stale,
+                "period": period, "values": daily, **prices, "stale": stale,
                 "level": None if points is None or stale else advisor.level(points)}})
     return rows, inputs
 
@@ -128,6 +128,8 @@ def replay(row, contents):
     chance = outlook.next_profit(data, record["period"][:7], closes, profit_model.load_model())
     points = advisor.points(advisor.signals(
         scores.get("decision_score"), outlook.load_table()["score_limits"], chance, closes,
+        # سجلات ما قبل E-035 بُنيت على السعر المعدل وحده
+        record.get("traded", closes),
         trailing_sums(data.get("quarterlyNetIncome", {})), max(closes)))
     again = {"decision_score": scores.get("decision_score"),
              "outlook_profit_1": chance, "advisor_points": points}

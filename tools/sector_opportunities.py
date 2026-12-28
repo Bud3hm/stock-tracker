@@ -55,6 +55,7 @@ def main(folder, profiles_file, quarter):
         total = advisor.points(advisor.signals(
             scores[symbol], table["score_limits"],
             outlook.next_profit(data, quarter[:7], closes, trained), closes,
+            {**company["traded"], month: row["price"]},
             trailing_sums(data["quarterlyNetIncome"]), month))
         if total is None:
             skipped.append(symbol)

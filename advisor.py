@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 import outlook
-from closes import get_closes, known_month, shift
+from closes import get_prices, known_month, shift
 from common import fetch_all, finish_run
 from fair_value import trailing_sums
 
@@ -84,15 +84,15 @@ def price_signal(closes, sums, month):
     return None if gap is None else -side(gap, CHEAP_GAP)
 
 
-def signals(score, limits, chance, closes, sums, month):
-    """{إشارة: 1 أو 0 أو -1 أو None للناقص}"""
+def signals(score, limits, chance, closes, traded, sums, month):
+    """{إشارة: 1 أو 0 أو -1 أو None للناقص}. traded: أسعار لم تُخصم منها التوزيعات (E-035)."""
 
     return {
         "score": None if score is None else (score > limits[1]) - (score <= limits[0]),
         "profit": None if chance is None else (
             (chance >= outlook.OPTIMISTIC) - (chance < outlook.NEGATIVE)),
         "trend": trend_signal(closes, month),
-        "price": price_signal(closes, sums, month),
+        "price": price_signal(traded, sums, month),
     }
 
 
@@ -134,11 +134,12 @@ def analyze(supabase, stock, limits, today):
 
     values, problem = dict.fromkeys(NAMES), None
     try:
-        closes = get_closes(stock["symbol"], today)
+        prices = get_prices(stock["symbol"], today)
+        closes, traded = prices["closes"], prices["traded"]
         month, sums = max(closes), trailing_sums(income)
         found = signals(latest.get("decision_score"), limits, latest.get("outlook_profit_1"),
-                        closes, sums, month)
-        gaps = {"trend_gap": trend_gap(closes, month), "price_gap": price_gap(closes, sums, month)}
+                        closes, traded, sums, month)
+        gaps = {"trend_gap": trend_gap(closes, month), "price_gap": price_gap(traded, sums, month)}
         values.update({f"advisor_{k}": None if v is None else 100 * v for k, v in gaps.items()},
                       advisor_trend_up=trend_price(closes, month, TREND_GAP),
                       advisor_trend_down=trend_price(closes, month, -TREND_GAP))

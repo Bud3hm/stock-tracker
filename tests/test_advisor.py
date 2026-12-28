@@ -39,6 +39,17 @@ def test_price_uses_only_published_income():
     assert a.known_month("2025-12-31") == "2026-03"
 
 
+def test_dividends_do_not_make_a_stock_look_expensive():
+    """السعر ثابت والشركة توزع: المعدل يخفض الماضي، والمكرر يُحسب بالسعر الفعلي."""
+
+    traded = dict.fromkeys(MONTHS, 10.0)
+    adjusted = {m: 10.0 * 0.985 ** i for i, m in enumerate(MONTHS)}
+    sums = {"2022-06-30": 1.0}
+    found = a.signals(70, (40, 60), None, adjusted, traded, sums, "2026-12")
+    assert found["price"] == 0 and found["trend"] == 1
+    assert a.price_signal(adjusted, sums, "2026-12") == -1
+
+
 def test_shipped_table_beats_market_beyond_chance():
     table = a.load_table()
     assert table["check"]["6"]["low"] > 0
@@ -56,12 +67,13 @@ def test_failure_clears_old_decision(monkeypatch):
 
     def broken(*_):
         raise ValueError("stale")
-    monkeypatch.setattr(a, "get_closes", broken)
+    monkeypatch.setattr(a, "get_prices", broken)
     with pytest.raises(ValueError):
         a.analyze(db, db.tables["stocks"][0], (40, 70), date(2026, 12, 26))
     assert db.metrics(1, "2026-09-30")["advisor_points"] is None
 
-    monkeypatch.setattr(a, "get_closes", lambda *_: {**dict.fromkeys(MONTHS, 10.0), "2026-12": 12.0})
+    flat = {**dict.fromkeys(MONTHS, 10.0), "2026-12": 12.0}
+    monkeypatch.setattr(a, "get_prices", lambda *_: {"closes": flat, "traded": flat})
     a.analyze(db, db.tables["stocks"][0], (40, 70), date(2026, 12, 26))
     assert db.metrics(1, "2026-09-30")["advisor_points"] == 2
 

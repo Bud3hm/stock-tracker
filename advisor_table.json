@@ -1,5 +1,5 @@
 {
- "measured_at": "2026-12-26",
+ "measured_at": "2026-12-28",
  "companies": 204,
  "from": "2021-12-31",
  "to": "2026-06-30",
@@ -9,39 +9,39 @@
     "beat": 58,
     "up": 44,
     "mean": 1.2,
-    "cases": 1171
+    "cases": 1191
    },
    "6": {
     "beat": 60,
     "up": 44,
-    "mean": 2.8,
-    "cases": 1077
+    "mean": 2.7,
+    "cases": 1092
    },
    "12": {
-    "beat": 58,
+    "beat": 59,
     "up": 43,
-    "mean": 7.3,
-    "cases": 940
+    "mean": 7.1,
+    "cases": 952
    }
   },
   "neutral": {
    "3": {
-    "beat": 51,
-    "up": 37,
-    "mean": -2.9,
-    "cases": 649
+    "beat": 50,
+    "up": 36,
+    "mean": -3.0,
+    "cases": 638
    },
    "6": {
-    "beat": 49,
-    "up": 37,
-    "mean": -3.4,
-    "cases": 622
-   },
-   "12": {
     "beat": 48,
     "up": 37,
-    "mean": -2.5,
-    "cases": 572
+    "mean": -3.5,
+    "cases": 615
+   },
+   "12": {
+    "beat": 47,
+    "up": 37,
+    "mean": -2.4,
+    "cases": 563
    }
   },
   "weak": {
@@ -49,19 +49,19 @@
     "beat": 44,
     "up": 34,
     "mean": -3.9,
-    "cases": 1171
+    "cases": 1164
    },
    "6": {
     "beat": 45,
     "up": 32,
     "mean": -5.9,
-    "cases": 1122
+    "cases": 1116
    },
    "12": {
     "beat": 48,
     "up": 34,
     "mean": -3.7,
-    "cases": 999
+    "cases": 996
    }
   },
   "bad": {
@@ -69,13 +69,13 @@
     "beat": 45,
     "up": 38,
     "mean": -1.1,
-    "cases": 499
+    "cases": 497
    },
    "6": {
     "beat": 42,
     "up": 33,
     "mean": -4.9,
-    "cases": 468
+    "cases": 466
    },
    "12": {
     "beat": 37,
@@ -87,23 +87,23 @@
  },
  "check": {
   "3": {
-   "gap": 13.8,
-   "low": 8.8,
-   "high": 19.5,
+   "gap": 14.2,
+   "low": 9.3,
+   "high": 19.8,
    "dates": 19,
-   "dates_better": 14
+   "dates_better": 15
   },
   "6": {
-   "gap": 15.7,
-   "low": 10.1,
-   "high": 22.1,
+   "gap": 16.1,
+   "low": 10.4,
+   "high": 22.4,
    "dates": 18,
    "dates_better": 16
   },
   "12": {
-   "gap": 13.4,
-   "low": 8.1,
-   "high": 19.0,
+   "gap": 13.7,
+   "low": 8.5,
+   "high": 19.1,
    "dates": 16,
    "dates_better": 14
   }
@@ -111,15 +111,15 @@
  "models": {
   "standard": {
    "cases": 2689,
-   "gap": 13.5,
-   "low": 6.2,
-   "high": 21.8
+   "gap": 13.9,
+   "low": 6.8,
+   "high": 22.1
   },
   "bank": {
    "cases": 162,
-   "gap": 39.4,
-   "low": 0.0,
-   "high": 58.3
+   "gap": 37.7,
+   "low": -0.4,
+   "high": 56.8
   },
   "insurance": {
    "cases": 438,
@@ -131,18 +131,18 @@
  "gain_10": {
   "good": {
    "6": {
-    "cases": 960,
+    "cases": 966,
     "up": 45,
-    "mean": 4.5,
+    "mean": 4.4,
     "back_to_entry": 97,
     "below_entry": 39
    },
    "12": {
-    "cases": 853,
+    "cases": 859,
     "up": 49,
-    "mean": 12.7,
+    "mean": 12.5,
     "back_to_entry": 98,
-    "below_entry": 50
+    "below_entry": 49
    }
   },
   "bad": {
