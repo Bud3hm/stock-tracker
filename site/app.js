@@ -522,7 +522,7 @@ function companyView(symbol) {
       ["المخاطر", num(c.risk)], ["أرقام مؤكدة", num(c.verified, 0, "%")]])),
     h("section", {}, h("h2", {}, "السعر والتقييم"),
       facts([[c.price_date ? `السعر في ${ltr(c.price_date)}` : "السعر", num(c.price, 2)], ["مكرر الربح", num(c.pe, 1)], ["القيمة الدفترية", num(c.pb, 2)],
-        ["أغلى من تاريخها", num(c.pe_percentile, 0, "%")]]),
+        ["كان أرخص من اليوم في", missing(c.pe_percentile) ? num(null) : `${num(c.pe_percentile, 0, "%")} من تاريخه`]]),
       h("h2", {}, "نطاق القيمة التقديري"),
       c.fair && !missing(c.price) ? [h("p", {}, `السعر ${fairPlace(c)}. النقطة هي السعر، والخط القيمة الأساسية.`), fairChart(c),
         h("p", { class: "muted small" }, `إذا زاد العائد المطلوب 1% تتغير القيمة الذاتية ${num(c.fair.rate_effect, 0, "%")}، وإذا قل النمو 1% تتغير ${num(c.fair.growth_effect, 0, "%")}.`)]
