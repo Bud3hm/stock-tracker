@@ -1,4 +1,4 @@
-"""يطبع أسعار الإغلاق الشهرية المعدلة (قراءة فقط) لاختبار الدرجات مقابل عائد السهم."""
+"""يطبع الإغلاق الشهري المعدل بالتوزيعات وغير المعدل (قراءة فقط) للقياس. universe = شركات خارج العينة."""
 
 import sys
 import time
@@ -18,12 +18,18 @@ def main(symbols):
         result = response.json()["chart"]["result"][0]
         closes = (result["indicators"].get("adjclose") or [{}])[0].get("adjclose") \
             or result["indicators"]["quote"][0]["close"]
-        for stamp, close in zip(result["timestamp"], closes):
+        raw = result["indicators"]["quote"][0]["close"]
+        for stamp, close, plain in zip(result["timestamp"], closes, raw):
             if close is not None:
                 day = time.strftime("%Y-%m", time.gmtime(stamp + 3 * 3600))
-                print(f"@@CLOSE {symbol} {day} {close:.4f}")
-        time.sleep(0.5)
+                print(f"@@CLOSE {symbol} {day} {close:.4f} {plain or 0:.4f}")
+        time.sleep(0.3)
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    names = sys.argv[1:]
+    if "universe" in names:
+        from collect_universe import BANKS, INSURERS, OTHERS
+        names.remove("universe")
+        names += [f"{code}.SR" for code in f"{BANKS} {INSURERS} {OTHERS}".split()]
+    main(names)
